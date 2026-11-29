@@ -9,6 +9,7 @@ import type {
   AdminTenantOverview,
   CoreSkillHashChangeRequest,
   PortalAuditEntry,
+  PortalAuthSettings,
   PortalUserAccount,
 } from "../../shared/portal";
 import { AdminLlmSection } from "./AdminLlmSection";
@@ -30,6 +31,7 @@ async function adminApi<T>(path: string, init?: RequestInit): Promise<T> {
 export function AdminConsoleApp() {
   const [session, setSession] = useState<AdminSession | null>(null);
   const [checking, setChecking] = useState(true);
+  const [activeTab, setActiveTab] = useState<"overview" | "users">("overview");
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [statusNote, setStatusNote] = useState<string | null>(null);
 
@@ -38,6 +40,11 @@ export function AdminConsoleApp() {
   const [audit, setAudit] = useState<PortalAuditEntry[]>([]);
   const [accounts, setAccounts] = useState<AdminAccount[]>([]);
   const [portalUsers, setPortalUsers] = useState<PortalUserAccount[]>([]);
+  const [authSettings, setAuthSettings] = useState<PortalAuthSettings>({
+    selfRegistrationEnabled: false,
+    updatedAt: 0,
+    updatedBy: "system",
+  });
   const [llmProviders, setLlmProviders] = useState<AdminLlmProviderView[]>([]);
 
   // Provision form
@@ -50,12 +57,13 @@ export function AdminConsoleApp() {
 
   const refreshAll = useCallback(async () => {
     try {
-      const [tRes, reqRes, audRes, accRes, usrRes, llmRes] = await Promise.all([
+      const [tRes, reqRes, audRes, accRes, usrRes, authSetRes, llmRes] = await Promise.all([
         adminApi<{ tenants: AdminTenantOverview[] }>("/api/admin/tenants"),
         adminApi<{ requests: CoreSkillHashChangeRequest[] }>("/api/admin/core-skills/requests"),
         adminApi<{ audit: PortalAuditEntry[] }>("/api/admin/audit?limit=100"),
         adminApi<{ accounts: AdminAccount[] }>("/api/admin/accounts"),
         adminApi<{ users: PortalUserAccount[] }>("/api/admin/users"),
+        adminApi<{ settings: PortalAuthSettings }>("/api/admin/auth-settings"),
         adminApi<{ providers: AdminLlmProviderView[] }>("/api/admin/llm/providers"),
       ]);
       setTenants(tRes.tenants);
@@ -63,6 +71,7 @@ export function AdminConsoleApp() {
       setAudit(audRes.audit);
       setAccounts(accRes.accounts);
       setPortalUsers(usrRes.users);
+      setAuthSettings(authSetRes.settings);
       setLlmProviders(llmRes.providers);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : "加载管理后台数据失败");
@@ -160,7 +169,7 @@ export function AdminConsoleApp() {
 
   if (checking) {
     return (
-      <div className="min-h-screen bg-app text-ink flex items-center justify-center p-6">
+      <div className="h-full overflow-y-auto bg-app text-ink flex items-center justify-center p-6">
         <span className="text-[13px] text-ink-secondary">正在核验管理员会话…</span>
       </div>
     );
@@ -168,14 +177,15 @@ export function AdminConsoleApp() {
 
   if (!session) {
     return (
-      <div className="min-h-screen bg-app text-ink flex items-center justify-center p-6">
+      <div className="h-full overflow-y-auto bg-app text-ink flex items-center justify-center p-6">
         <span className="text-[13px] text-ink-secondary">正在跳转到统一登录页…</span>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-app text-ink p-4 md:p-6 max-w-6xl mx-auto space-y-6">
+    <div className="h-full overflow-y-auto bg-app text-ink">
+      <div className="p-4 md:p-6 pb-12 max-w-6xl mx-auto space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-hairline pb-4">
         <div>
           <h1 className="text-[20px] font-semibold tracking-[-0.01em]">控制面管理后台</h1>
@@ -193,6 +203,34 @@ export function AdminConsoleApp() {
         </button>
       </header>
 
+      {/* Primary Section Tabs */}
+      <nav aria-label="后台管理分栏" className="flex flex-wrap items-center gap-2 border-b border-hairline pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab("overview")}
+          className={
+            activeTab === "overview"
+              ? "inline-flex items-center gap-1.5 rounded-full bg-ink text-app px-4 py-1.5 text-[13px] font-medium"
+              : "inline-flex items-center gap-1.5 rounded-full border border-hairline bg-control px-4 py-1.5 text-[13px] font-medium text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+          }
+        >
+          <Server className="w-3.5 h-3.5" aria-hidden="true" />
+          租户与系统配置
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("users")}
+          className={
+            activeTab === "users"
+              ? "inline-flex items-center gap-1.5 rounded-full bg-ink text-app px-4 py-1.5 text-[13px] font-medium"
+              : "inline-flex items-center gap-1.5 rounded-full border border-hairline bg-control px-4 py-1.5 text-[13px] font-medium text-ink-secondary hover:bg-ink/[0.06] hover:text-ink"
+          }
+        >
+          <Users className="w-3.5 h-3.5" aria-hidden="true" />
+          用户账号与登录注册
+        </button>
+      </nav>
+
       {errorBanner && (
         <div className="rounded-xl border border-danger/30 bg-danger/10 px-4 py-2.5 text-[13px] text-danger">
           {errorBanner}
@@ -203,6 +241,27 @@ export function AdminConsoleApp() {
           {statusNote}
         </div>
       )}
+
+      {activeTab === "users" ? (
+        <AdminUsersSection
+          users={portalUsers}
+          adminAccounts={accounts}
+          currentAdmin={session}
+          authSettings={authSettings}
+          auditEntries={audit}
+          onRefresh={refreshAll}
+          onRevokeAdmin={handleRevokeAdmin}
+          onNotify={(msg) => {
+            setErrorBanner(null);
+            setStatusNote(msg);
+          }}
+          onError={(msg) => {
+            setStatusNote(null);
+            setErrorBanner(msg);
+          }}
+        />
+      ) : (
+        <div className="space-y-6">
 
       {/* Tenants & VM status */}
       <section className="space-y-3">
@@ -303,6 +362,7 @@ export function AdminConsoleApp() {
       {/* LLM Provider & Pricing Config */}
       <AdminLlmSection
         providers={llmProviders}
+        tenantIds={tenants.map((t) => t.tenantId)}
         onRefresh={refreshAll}
         onNotify={(msg) => {
           setErrorBanner(null);
@@ -347,47 +407,6 @@ export function AdminConsoleApp() {
         )}
       </section>
 
-      {/* Unified User Accounts */}
-      <AdminUsersSection
-        users={portalUsers}
-        onRefresh={refreshAll}
-        onNotify={(msg) => {
-          setErrorBanner(null);
-          setStatusNote(msg);
-        }}
-        onError={(msg) => {
-          setStatusNote(null);
-          setErrorBanner(msg);
-        }}
-      />
-
-      {/* Admin Accounts */}
-      <section className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Users className="w-4 h-4 text-ink-secondary" aria-hidden="true" />
-          <h2 className="text-[17px] font-semibold">管理员账号</h2>
-        </div>
-        <div className="grid gap-2 sm:grid-cols-2">
-          {accounts.map((acc) => (
-            <div key={acc.id} className="rounded-xl border border-hairline bg-card p-3.5 flex items-center justify-between gap-2">
-              <div>
-                <div className="text-[13px] font-medium">{acc.displayName}（{acc.username}）</div>
-                <div className="text-[12px] text-ink-tertiary">{acc.revokedAt ? "已吊销" : "有效"}</div>
-              </div>
-              {!acc.revokedAt && acc.id !== session.adminId && (
-                <button
-                  type="button"
-                  onClick={() => void handleRevokeAdmin(acc.id)}
-                  className="rounded-full border border-danger/40 text-danger px-3 py-1 text-[12px]"
-                >
-                  吊销
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      </section>
-
       {/* Global Audit */}
       <section className="space-y-2.5">
         <h2 className="text-[17px] font-semibold">全局审计日志</h2>
@@ -400,6 +419,9 @@ export function AdminConsoleApp() {
           </div>
         ))}
       </section>
+        </div>
+      )}
+      </div>
     </div>
   );
 }

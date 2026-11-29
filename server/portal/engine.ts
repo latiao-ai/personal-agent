@@ -18,6 +18,7 @@ import type {
   MemoryChangeSuggestion,
   PortalApprovalView,
   PortalAuditEntry,
+  PortalAuthSettings,
   PortalBotSummary,
   PortalMemorySkillView,
   PortalRole,
@@ -971,10 +972,16 @@ export class PortalEngine {
     return () => { this.bindingChangeListeners.delete(listener); };
   }
   loginUnified(username: string, password: string): UnifiedLoginResult { return this.unifiedOps.loginUnified(username, password); }
+  registerSelf(input: { username: string; password: string; displayName?: string }) { return this.unifiedOps.registerSelf(input); }
+  getAuthSettings(): PortalAuthSettings { return this.unifiedOps.getAuthSettings(); }
+  updateAuthSettingsAsAdmin(actor: AdminSession, input: { selfRegistrationEnabled: boolean }): PortalAuthSettings { return this.unifiedOps.updateAuthSettingsAsAdmin(actor, input); }
   createPortalUserAsAdmin(actor: AdminSession, input: Parameters<PortalUnifiedOps["createUserAsAdmin"]>[1]) { return this.unifiedOps.createUserAsAdmin(actor, input); }
-  listPortalUsers(): PortalUserAccount[] { return this.store.listPortalUsers(); }
+  listPortalUsers(): PortalUserAccount[] { return this.unifiedOps.listUsersWithStatus(); }
   changePortalUserPasswordAsAdmin(actor: AdminSession, userId: string, newPassword: string): { ok: true } { return this.unifiedOps.changeUserPasswordAsAdmin(actor, userId, newPassword); }
   disablePortalUserAsAdmin(actor: AdminSession, userId: string): { ok: true } { return this.unifiedOps.disableUserAsAdmin(actor, userId); }
+  enablePortalUserAsAdmin(actor: AdminSession, userId: string): { ok: true } { return this.unifiedOps.enableUserAsAdmin(actor, userId); }
+  revokePortalUserSessionsAsAdmin(actor: AdminSession, userId: string): { ok: true } { return this.unifiedOps.revokeUserSessionsAsAdmin(actor, userId); }
+  switchCustomerSessionAsAdmin(actor: AdminSession, userId: string) { return this.unifiedOps.switchCustomerSessionAsAdmin(actor, userId); }
   bindFeishuIdentity(session: CustomerSession, feishuOpenId: string): UserIdentity { return this.unifiedOps.bindFeishuIdentity(session, feishuOpenId); }
   listFeishuIdentities(session: CustomerSession, requestedTenantId?: string | null): UserIdentity[] { this.assertTenantScope(session, requestedTenantId, "user_identity"); return this.store.listFeishuIdentities(session.tenantId); }
   bindWeixinIdentity(session: CustomerSession, input: { weixinOpenId: string; ilinkAccountId: string }): WeixinIdentity { return this.unifiedOps.bindWeixinIdentity(session, input); }

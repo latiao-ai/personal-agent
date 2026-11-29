@@ -51,6 +51,16 @@ export interface PortalUserAccount {
   createdAt: number;
   updatedAt: number;
   disabledAt: number | null;
+  /** Number of currently active (non-revoked, non-expired) login sessions. */
+  activeSessionCount?: number;
+  /** Timestamp (ms) of the most recent login session created for this user. */
+  lastLoginAt?: number | null;
+}
+
+export interface PortalAuthSettings {
+  selfRegistrationEnabled: boolean;
+  updatedAt: number;
+  updatedBy: string;
 }
 
 export type UnifiedLoginResult =

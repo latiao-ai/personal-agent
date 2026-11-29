@@ -192,10 +192,12 @@ export function orderedSidebarSections(
 export const SIMPLE_FIRST_SECTION_IDS: readonly SidebarSectionId[] = [PINNED_SECTION_ID, BOTS_SECTION_ID, CHANNELS_SECTION_ID, BOT_CHATS_SECTION_ID];
 
 export function simpleSidebarSections(ids: SidebarSectionId[]): SidebarSectionId[] {
-  return [
-    ...SIMPLE_FIRST_SECTION_IDS.filter((id) => ids.includes(id)),
-    ...ids.filter((id) => !SIMPLE_FIRST_SECTION_IDS.includes(id)),
-  ];
+  const pinned = ids.filter((id) => id === PINNED_SECTION_ID);
+  const departments = ids.filter((id) => userSectionName(id) !== null);
+  const ungrouped = [BOTS_SECTION_ID, CHANNELS_SECTION_ID, BOT_CHATS_SECTION_ID].filter((id) => ids.includes(id));
+  const placed = new Set<SidebarSectionId>([...pinned, ...departments, ...ungrouped]);
+  const rest = ids.filter((id) => !placed.has(id));
+  return [...pinned, ...departments, ...ungrouped, ...rest];
 }
 
 export function simpleOrderedSections(ordered: SidebarSectionId[], simpleSaved: SidebarSectionId[]): SidebarSectionId[] {

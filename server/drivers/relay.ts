@@ -19,6 +19,7 @@ import {
   type ControlPlaneLlmProxy,
 } from "../llm-proxy/engine.ts";
 import { mountChatTools, type ChatToolSession } from "./chat-mcp-tools.ts";
+import { TextCallHoldback, textToolCalls, type OfferedTool } from "./chat-text-tool-calls.ts";
 
 export const RELAY_DRIVER_KIND = "relay";
 export const RELAY_INSTANCE_ID = "relay";
@@ -78,6 +79,7 @@ export interface RelayTurnInput {
   virtualToken?: string;
   chatId?: string;
   senderId?: string;
+  onDelta?: (delta: string) => void;
 }
 
 export interface RelayTurnResult {
@@ -141,6 +143,50 @@ function parseToolArgs(raw: string): Record<string, unknown> {
   } catch {
     return { raw };
   }
+}
+
+const RAW_TOOL_CALL_TAG = /<tool_call>[\s\S]*?(?:<\/tool_call>|$)/gi;
+
+function recoverTextToolCalls(
+  content: string,
+  tools: readonly ChatCompletionToolDefinition[],
+): { kind: "calls"; calls: ChatCompletionToolCall[]; text: string } | { kind: "unreadable"; text: string } | null {
+  if (!content.trim()) return null;
+  if (tools.length === 0) {
+    if (/<tool_call>/i.test(content)) {
+      return { kind: "unreadable", text: content.replace(RAW_TOOL_CALL_TAG, "").trim() };
+    }
+    return null;
+  }
+
+  const offered: OfferedTool[] = [...tools];
+  const aliasToActual = new Map<string, string>();
+  const existingNames = new Set(tools.map((tool) => tool.function.name));
+  for (const tool of tools) {
+    const actual = tool.function.name;
+    if (actual.startsWith("agents_")) {
+      const shortName = actual.slice("agents_".length);
+      if (shortName && !existingNames.has(shortName) && !aliasToActual.has(shortName)) {
+        aliasToActual.set(shortName, actual);
+        offered.push({ function: { name: shortName, parameters: tool.function.parameters } });
+      }
+    }
+  }
+
+  const parsed = textToolCalls(content, offered);
+  if (!parsed) return null;
+  if (parsed.kind === "unreadable") return parsed;
+  return {
+    kind: "calls",
+    text: parsed.text,
+    calls: parsed.calls.map((call) => ({
+      ...call,
+      function: {
+        ...call.function,
+        name: aliasToActual.get(call.function.name) ?? call.function.name,
+      },
+    })),
+  };
 }
 
 function hasAnyIntegration(integrations: SendTurnInput["integrations"]): boolean {
@@ -228,6 +274,7 @@ export class RelayDriver {
     let totalTokens = 0;
     let toolCallsExecuted = 0;
     let resolvedModel = defaultModel;
+    let retriedRawToolCall = false;
 
     for (let round = 1; round <= this.maxToolRounds + 1; round++) {
       const controller = new AbortController();
@@ -239,6 +286,7 @@ export class RelayDriver {
         input.signal.addEventListener("abort", onExternalAbort, { once: true });
       }
       const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+      const holdback = input.onDelta ? new TextCallHoldback() : null;
       let response;
       try {
         response = await this.proxy.chatCompletions(
@@ -251,7 +299,17 @@ export class RelayDriver {
             ...(input.maxTokens !== undefined ? { max_tokens: input.maxTokens } : {}),
           },
           controller.signal,
-          { expectedTenantId: this.tenantId },
+          {
+            expectedTenantId: this.tenantId,
+            ...(input.onDelta && holdback
+              ? {
+                  onDelta: (chunk: string) => {
+                    const visible = holdback.feed(chunk);
+                    if (visible) input.onDelta!(visible);
+                  },
+                }
+              : {}),
+          },
         );
       } catch (err) {
         throw mapProxyError(err);
@@ -265,12 +323,39 @@ export class RelayDriver {
       totalOutput += response.usage?.completion_tokens ?? 0;
       totalTokens += response.usage?.total_tokens ?? (response.usage?.prompt_tokens ?? 0) + (response.usage?.completion_tokens ?? 0);
 
-      const message = response.choices[0]?.message;
-      const toolCalls: ChatCompletionToolCall[] = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
+      const message = Array.isArray(response.choices) ? response.choices[0]?.message : undefined;
+      let toolCalls: ChatCompletionToolCall[] = Array.isArray(message?.tool_calls) ? message.tool_calls : [];
+      let assistantContent: string | null = message?.content ?? null;
+
+      if (toolCalls.length === 0 && typeof assistantContent === "string" && assistantContent.trim()) {
+        const recovered = recoverTextToolCalls(assistantContent, input.tools ?? []);
+        if (recovered?.kind === "calls" && executor) {
+          toolCalls = recovered.calls;
+          assistantContent = recovered.text || null;
+        } else if (recovered?.kind === "unreadable") {
+          if (!retriedRawToolCall && round <= this.maxToolRounds) {
+            retriedRawToolCall = true;
+            messages.push({ role: "assistant", content: assistantContent });
+            messages.push({
+              role: "user",
+              content:
+                "请不要在回复正文中输出 <tool_call> 标签。如需调用工具请使用标准工具调用，或直接用自然语言回答上面的问题。",
+            });
+            continue;
+          }
+          assistantContent = recovered.text;
+        }
+      }
 
       if (toolCalls.length === 0) {
+        if (holdback && input.onDelta) {
+          const rest = holdback.rest();
+          if (rest && !/<tool_call>/i.test(rest)) {
+            input.onDelta(rest);
+          }
+        }
         return {
-          text: message?.content ?? "",
+          text: assistantContent ?? "",
           model: resolvedModel,
           rounds: round,
           toolCallsExecuted,
@@ -288,7 +373,7 @@ export class RelayDriver {
 
       if (!executor) {
         return {
-          text: message?.content ?? "",
+          text: assistantContent ?? "",
           model: resolvedModel,
           rounds: round,
           toolCallsExecuted,
@@ -298,7 +383,7 @@ export class RelayDriver {
 
       messages.push({
         role: "assistant",
-        content: message?.content ?? null,
+        content: assistantContent,
         tool_calls: toolCalls,
       });
 
@@ -354,7 +439,11 @@ export interface RelayProviderConfig {
  */
 export function createRelayProviderDriver(
   getProxy: () => ControlPlaneLlmProxy | null,
-  options?: { defaultTenantId?: string; timeoutMs?: number },
+  options?: {
+    defaultTenantId?: string;
+    resolveTenantId?: (botId?: string) => string | null | undefined;
+    timeoutMs?: number;
+  },
 ): ProviderDriver<RelayProviderConfig> {
   const defaultTenantId = options?.defaultTenantId ?? "tenant_default";
   const defaultTimeoutMs = options?.timeoutMs ?? RELAY_DEFAULT_TIMEOUT_MS;
@@ -440,24 +529,35 @@ export function createRelayProviderDriver(
 
               if (hasAnyIntegration(turn.integrations)) {
                 try {
-                  toolSession = await mountChatTools(turn, controller.signal);
+                  toolSession = await mountChatTools(turn.integrations, controller.signal);
                 } catch {
                   toolSession = null;
                 }
               }
 
+              const resolvedTenantId = options?.resolveTenantId?.(turn.botId)?.trim() || tenantId;
               const driver = new RelayDriver({
                 proxy,
-                tenantId,
+                tenantId: resolvedTenantId,
                 botId: turn.botId ?? "bot_default",
                 timeoutMs,
               });
 
+              let streamed = false;
               const result = await driver.runTurn({
                 text: turn.text,
                 system: turn.system,
                 transcript: turn.transcript,
                 signal: controller.signal,
+                onDelta: (delta) => {
+                  streamed = true;
+                  emit({
+                    ...baseEvent(turn.threadId, turnId),
+                    type: "content.delta",
+                    streamKind: "assistant_text",
+                    delta,
+                  });
+                },
                 ...(toolSession && toolSession.definitions.length > 0
                   ? {
                       tools: toolSession.definitions,
@@ -486,12 +586,14 @@ export function createRelayProviderDriver(
               });
 
               if (result.text) {
-                emit({
-                  ...baseEvent(turn.threadId, turnId),
-                  type: "content.delta",
-                  streamKind: "assistant_text",
-                  delta: result.text,
-                });
+                if (!streamed) {
+                  emit({
+                    ...baseEvent(turn.threadId, turnId),
+                    type: "content.delta",
+                    streamKind: "assistant_text",
+                    delta: result.text,
+                  });
+                }
                 emit({
                   ...baseEvent(turn.threadId, turnId),
                   type: "item.completed",

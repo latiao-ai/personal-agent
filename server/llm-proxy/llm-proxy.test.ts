@@ -238,6 +238,167 @@ describe("add-unified-login: control-plane LLM relay proxy (DeepSeek)", () => {
     expect(fallback.fallbackToLead).toBe(true);
     expect(fallback.targetRole).toBe("lead");
   });
+
+  it("rejects HTTP 200 HTML in testProvider and resets circuit breaker on updateProvider without apiKey", async () => {
+    const vault = new ControlPlaneVault();
+    let mode: "html" | "ok" | "bad_request" = "html";
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (mode === "html" || !url.includes("/v1/chat/completions")) {
+        return new Response("<!doctype html><html><body>SPA</body></html>", {
+          status: 200,
+          headers: { "content-type": "text/html" },
+        });
+      }
+      if (mode === "bad_request") {
+        return new Response(JSON.stringify({ error: { message: "unsupported model" } }), {
+          status: 400,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(
+        JSON.stringify({
+          id: "cmpl_fixed",
+          object: "chat.completion",
+          model: "deepseek-v4-1-flash",
+          choices: [{ index: 0, message: { role: "assistant", content: "你好！" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    };
+
+    const proxy = new ControlPlaneLlmProxy({ vault, fetchImpl: mockFetch, failureThreshold: 2 });
+    proxy.registerProvider({
+      id: "relay-1",
+      name: "DeepSeek 中转站",
+      baseUrl: "https://relay.example.invalid",
+      apiKey: "sk-secret-hzlM",
+      defaultModel: "deepseek-v4-1-flash",
+      fastModel: "deepseek-v4-1-flash",
+    });
+
+    // 1. Missing /v1 returning HTTP 200 HTML must fail testProvider clearly
+    const probeHtml = await proxy.testProvider("relay-1");
+    expect(probeHtml.ok).toBe(false);
+    expect(probeHtml.error).toContain("/v1");
+
+    // 2. Two chat failures open circuit and preserve last failure reason
+    const { token } = proxy.issueVirtualToken({ tenantId: "t1", botId: "b1" });
+    await expect(proxy.chatCompletions(token, { messages: [{ role: "user", content: "hi" }] })).rejects.toMatchObject({
+      code: "relay_invalid_response",
+    });
+    await expect(proxy.chatCompletions(token, { messages: [{ role: "user", content: "hi" }] })).rejects.toMatchObject({
+      code: "relay_invalid_response",
+    });
+    await expect(proxy.chatCompletions(token, { messages: [{ role: "user", content: "hi" }] })).rejects.toThrow(
+      /最近失败原因/,
+    );
+
+    // 3. Updating baseUrl without re-entering apiKey immediately resets circuit breaker
+    mode = "ok";
+    proxy.updateProvider({
+      id: "relay-1",
+      name: "DeepSeek 中转站",
+      baseUrl: "https://relay.example.invalid/v1",
+      defaultModel: "deepseek-v4-1-flash",
+      fastModel: "deepseek-v4-1-flash",
+      enabled: true,
+      priority: 1,
+    });
+    const probeOk = await proxy.testProvider("relay-1");
+    expect(probeOk.ok).toBe(true);
+    const reply = await proxy.chatCompletions(token, { messages: [{ role: "user", content: "你好" }] });
+    expect(reply.choices[0]?.message.content).toBe("你好！");
+
+    // 4. 400 client error surfaces upstream error detail without tripping circuit breaker
+    mode = "bad_request";
+    await expect(proxy.chatCompletions(token, { messages: [{ role: "user", content: "hi" }] })).rejects.toThrow(
+      /unsupported model/,
+    );
+    await expect(proxy.chatCompletions(token, { messages: [{ role: "user", content: "hi" }] })).rejects.toThrow(
+      /unsupported model/,
+    );
+    expect(proxy.checkReadiness().circuitState).toBe("closed");
+  });
+
+  it("persists relay API key in encrypted ControlPlaneVault across full engine restarts", () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-vault-persist-"));
+    try {
+      // Boot 1: save provider + key via Admin
+      const approvals1 = new ApprovalEngine({ dbPath: join(dir, "approvals.sqlite") });
+      const tickets1 = new TicketEngine({ dbPath: join(dir, "tickets.sqlite") });
+      const patrol1 = new PatrolEngine({ dbPath: join(dir, "patrol.sqlite"), tickets: tickets1, approvals: approvals1 });
+      const memory1 = new MemorySkillEngine({ dbPath: join(dir, "memory.sqlite") });
+      const isolation1 = new IsolationEngine({
+        dbPath: join(dir, "isolation.sqlite"),
+        dataDir: dir,
+        memorySkill: memory1,
+        vault: approvals1.vault,
+      });
+      const portal1 = new PortalEngine({
+        dbPath: join(dir, "portal.sqlite"),
+        tickets: tickets1,
+        approvals: approvals1,
+        patrol: patrol1,
+        memorySkill: memory1,
+        isolation: isolation1,
+        autoBootstrapLlmEnv: false,
+        bootstrapAdmin: { username: "admin", password: "admin-password-123" },
+      });
+      const admin1 = portal1.loginAdmin("admin", "admin-password-123").session;
+      portal1.saveLlmProviderAsAdmin(admin1, {
+        id: "deepseek-main",
+        name: "DeepSeek 中转站",
+        baseUrl: "https://www.hi-x.cn/v1",
+        apiKey: "sk-persisted-key-hzlM",
+        defaultModel: "deepseek-v4-1-flash",
+        enabled: true,
+      });
+      portal1.close();
+      isolation1.close();
+      memory1.close();
+      patrol1.close();
+      approvals1.close();
+      tickets1.close();
+
+      // Boot 2: fresh ApprovalEngine + ControlPlaneVault from same dir -> key automatically restored
+      const approvals2 = new ApprovalEngine({ dbPath: join(dir, "approvals.sqlite") });
+      const tickets2 = new TicketEngine({ dbPath: join(dir, "tickets.sqlite") });
+      const patrol2 = new PatrolEngine({ dbPath: join(dir, "patrol.sqlite"), tickets: tickets2, approvals: approvals2 });
+      const memory2 = new MemorySkillEngine({ dbPath: join(dir, "memory.sqlite") });
+      const isolation2 = new IsolationEngine({
+        dbPath: join(dir, "isolation.sqlite"),
+        dataDir: dir,
+        memorySkill: memory2,
+        vault: approvals2.vault,
+      });
+      const portal2 = new PortalEngine({
+        dbPath: join(dir, "portal.sqlite"),
+        tickets: tickets2,
+        approvals: approvals2,
+        patrol: patrol2,
+        memorySkill: memory2,
+        isolation: isolation2,
+        autoBootstrapLlmEnv: false,
+      });
+      const admin2 = portal2.loginAdmin("admin", "admin-password-123").session;
+      const providers2 = portal2.listLlmProvidersAsAdmin(admin2);
+      expect(providers2).toHaveLength(1);
+      expect(providers2[0]?.apiKeyConfigured).toBe(true);
+      expect(providers2[0]?.apiKeyLast4).toBe("****hzlM");
+      expect(portal2.llmProxy.listProviders()).toHaveLength(1);
+
+      portal2.close();
+      isolation2.close();
+      memory2.close();
+      patrol2.close();
+      approvals2.close();
+      tickets2.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 interface MockDispatchResult {
@@ -671,7 +832,7 @@ describe("add-admin-llm-config: store, admin config, pricing, quota, rotation & 
       expect(list1[0]?.apiKeyConfigured).toBe(true);
       expect(list1[0]?.apiKeyLast4).toBe("****4321");
 
-      // Admin edits provider in DB
+      // Admin edits provider in DB and sets custom tenant budget
       portal1.saveLlmProviderAsAdmin(adminSession, {
         id: "primary-deepseek-relay",
         name: "Admin Overridden Relay",
@@ -680,9 +841,13 @@ describe("add-admin-llm-config: store, admin config, pricing, quota, rotation & 
         fastModel: "deepseek-chat",
         enabled: true,
       });
+      portal1.setTenantLlmBudgetAsAdmin(adminSession, "tenant_persist", {
+        maxTokensPerDay: 5_000_000,
+        maxCostPerDay: 120,
+      });
       portal1.close();
 
-      // 2nd start (same DB + Vault, env still holds old values) -> DB config wins over env
+      // 2nd start (same DB + Vault, env still holds old values) -> DB config and tenant budget win
       const portal2 = new PortalEngine({
         dbPath: join(dir, "portal.sqlite"),
         tickets,
@@ -696,6 +861,11 @@ describe("add-admin-llm-config: store, admin config, pricing, quota, rotation & 
       expect(active2).toHaveLength(1);
       expect(active2[0]?.baseUrl).toBe("https://db-relay.example.invalid/v1");
       expect(active2[0]?.defaultModel).toBe("deepseek-reasoner");
+      expect(portal2.llmProxy.getTenantBudget("tenant_persist")).toEqual({
+        maxTokensPerDay: 5_000_000,
+        maxCostPerDay: 120,
+      });
+      expect(portal2.llmProxy.getTenantBudget("tenant_unconfigured").maxTokensPerDay).toBe(2_000_000);
 
       // Also verify LlmProxyError status code is 402 on quota exceeded
       expect(new LlmProxyError(402, "budget_exceeded", "over").status).toBe(402);

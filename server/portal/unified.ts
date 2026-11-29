@@ -7,6 +7,7 @@ import type {
   ChannelPlatform,
   CustomerSession,
   PortalAuditEntry,
+  PortalAuthSettings,
   PortalRole,
   PortalUserAccount,
   TenantChannelAllowlist,
@@ -329,6 +330,210 @@ export class PortalUnifiedOps {
       reason: "管理员停用账号并立即吊销全部会话",
     });
     return { ok: true };
+  }
+
+  listUsersWithStatus(): PortalUserAccount[] {
+    const users = this.deps.store.listPortalUsers();
+    const stats = this.deps.store.getUserSessionStats(this.deps.now());
+    return users.map((u) => {
+      const s = stats.get(u.id);
+      return {
+        ...u,
+        activeSessionCount: s?.activeSessionCount ?? 0,
+        lastLoginAt: s?.lastLoginAt ?? null,
+      };
+    });
+  }
+
+  enableUserAsAdmin(actor: AdminSession, userId: string): { ok: true } {
+    const existing = this.deps.store.getPortalUserById(userId);
+    if (!existing) {
+      this.deps.throwError(404, "user_not_found", "账号不存在");
+    }
+    const now = this.deps.now();
+    this.deps.store.enablePortalUser(userId, now);
+    this.deps.recordAudit({
+      tenantId: existing.tenantId ?? "_control_plane",
+      actorId: actor.username,
+      actorRole: "ops_admin",
+      channel: "admin",
+      action: "portal_user_enabled",
+      targetType: "portal_user",
+      targetId: userId,
+      before: { disabledAt: existing.disabledAt },
+      after: { disabledAt: null },
+      reason: "管理员重新启用账号",
+    });
+    return { ok: true };
+  }
+
+  revokeUserSessionsAsAdmin(actor: AdminSession, userId: string): { ok: true } {
+    const existing = this.deps.store.getPortalUserById(userId);
+    if (!existing) {
+      this.deps.throwError(404, "user_not_found", "账号不存在");
+    }
+    const now = this.deps.now();
+    this.deps.store.revokeCustomerSessionsByUserId(userId, now);
+    this.deps.store.revokeAdminSessionsByAdminId(userId, now);
+    this.deps.recordAudit({
+      tenantId: existing.tenantId ?? "_control_plane",
+      actorId: actor.username,
+      actorRole: "ops_admin",
+      channel: "admin",
+      action: "portal_user_sessions_revoked",
+      targetType: "portal_user",
+      targetId: userId,
+      before: null,
+      after: { revokedAt: now },
+      reason: "管理员强制下线该账号的全部活跃会话",
+    });
+    return { ok: true };
+  }
+
+  switchCustomerSessionAsAdmin(
+    actor: AdminSession,
+    userId: string,
+  ): { user: PortalUserAccount; redirectTo: "/"; customerSession: { token: string; session: CustomerSession } } {
+    const existing = this.deps.store.getPortalUserById(userId);
+    if (!existing) {
+      this.deps.throwError(404, "user_not_found", "账号不存在");
+    }
+    if (existing.disabledAt !== null) {
+      this.deps.throwError(400, "account_disabled", "该账号已停用，无法切换进入");
+    }
+    if (existing.role !== "customer" || !existing.tenantId) {
+      this.deps.throwError(400, "not_customer_account", "仅支持切换进入客户账号");
+    }
+    const user = stripUserSecrets(existing);
+    const customerSession = this.issueCustomerSessionForUser(user);
+    this.deps.recordAudit({
+      tenantId: existing.tenantId,
+      actorId: actor.username,
+      actorRole: "ops_admin",
+      channel: "admin",
+      action: "portal_user_session_switched",
+      targetType: "portal_user",
+      targetId: userId,
+      before: null,
+      after: { username: existing.username, sessionId: customerSession.session.sessionId },
+      reason: "管理员切换进入客户账号会话",
+    });
+    return { user, redirectTo: "/", customerSession };
+  }
+
+  getAuthSettings(): PortalAuthSettings {
+    return this.deps.store.getAuthSettings();
+  }
+
+  updateAuthSettingsAsAdmin(actor: AdminSession, input: { selfRegistrationEnabled: boolean }): PortalAuthSettings {
+    const before = this.deps.store.getAuthSettings();
+    const next: PortalAuthSettings = {
+      selfRegistrationEnabled: Boolean(input.selfRegistrationEnabled),
+      updatedAt: this.deps.now(),
+      updatedBy: actor.username,
+    };
+    this.deps.store.setAuthSettings(next);
+    this.deps.recordAudit({
+      tenantId: "_control_plane",
+      actorId: actor.username,
+      actorRole: "ops_admin",
+      channel: "admin",
+      action: "auth_settings_updated",
+      targetType: "auth_settings",
+      targetId: "default",
+      before: { selfRegistrationEnabled: before.selfRegistrationEnabled },
+      after: { selfRegistrationEnabled: next.selfRegistrationEnabled },
+      reason: next.selfRegistrationEnabled ? "管理员开启自助注册" : "管理员关闭自助注册",
+    });
+    return next;
+  }
+
+  registerSelf(input: { username: string; password: string; displayName?: string }): {
+    kind: "customer";
+    redirectTo: "/";
+    token: string;
+    session: CustomerSession;
+    user: PortalUserAccount;
+  } {
+    const settings = this.deps.store.getAuthSettings();
+    if (!settings.selfRegistrationEnabled) {
+      this.deps.throwError(403, "self_registration_disabled", "不开放自助注册，请联系管理员在管理后台创建账号");
+    }
+    const username = input.username.trim();
+    if (!username || !/^[a-zA-Z0-9._-]{2,48}$/.test(username)) {
+      this.deps.throwError(400, "invalid_username", "用户名需为 2-48 位字母、数字或 . _ -");
+    }
+    if (input.password.length < 6) {
+      this.deps.throwError(400, "weak_password", "密码长度至少 6 位");
+    }
+    if (this.deps.store.getPortalUserByUsername(username) || this.deps.store.getAdminByUsername(username)) {
+      this.deps.throwError(409, "username_exists", "该用户名已存在");
+    }
+
+    const now = this.deps.now();
+    const tenantId = `tenant_${username}`;
+    const salt = randomBytes(16).toString("hex");
+    const stored = {
+      id: `usr_${randomUUID()}`,
+      username,
+      displayName: input.displayName?.trim() || username,
+      passwordHash: hashPortalPassword(input.password, salt),
+      salt,
+      role: "customer" as const,
+      tenantId,
+      tenantRole: "admin" as const,
+      legacyLocalAccount: false,
+      createdAt: now,
+      updatedAt: now,
+      disabledAt: null,
+    };
+    this.deps.store.insertPortalUser(stored);
+
+    const existingVm = this.deps.isolation.store.getTenantVm(tenantId);
+    const vm =
+      existingVm ??
+      this.deps.isolation.provisionTenant({
+        tenantId,
+        openIds: [`user:${username}`],
+      });
+    this.deps.registerTenantMember({
+      tenantId,
+      openId: `user:${username}`,
+      displayName: stored.displayName,
+      role: "admin",
+    });
+    if (this.deps.onProvisionTenantBots) {
+      this.deps.onProvisionTenantBots({
+        tenantId,
+        username,
+        displayName: stored.displayName,
+        workDirRoot: vm.diskPath,
+      });
+    } else if (this.deps.isolation.store.listBotProfiles(tenantId).length === 0) {
+      this.deps.isolation.registerBot({ tenantId, botId: "default-bot", role: "lead" });
+    }
+
+    const user = stripUserSecrets(stored);
+    this.deps.recordAudit({
+      tenantId,
+      actorId: username,
+      actorRole: "admin",
+      channel: "web",
+      action: "portal_user_self_registered",
+      targetType: "portal_user",
+      targetId: user.id,
+      before: null,
+      after: { username: user.username, tenantId },
+      reason: "用户通过统一登录页自助注册客户账号",
+    });
+    const issued = this.issueCustomerSessionForUser(user);
+    return {
+      kind: "customer",
+      redirectTo: "/",
+      token: issued.token,
+      session: issued.session,
+      user,
+    };
   }
 
   // ===========================================================================

@@ -27,9 +27,13 @@ type SessionProfile = { name?: string; email?: string; avatarUrl?: string };
 export function profileForSession(profile: SessionProfile | undefined, sessionState: SessionState | null): SessionProfile | undefined {
   if (!sessionState) return undefined;
   if (sessionState.kind !== "session") return sessionState.kind === "loopback" ? profile : undefined;
-  if (sessionState.team || sessionState.scopes.includes("admin")) return profile;
+  const label = sessionState.label.trim();
+  if (sessionState.team || sessionState.scopes.includes("admin")) {
+    if (profile?.name?.trim()) return profile;
+    return label ? { ...profile, name: label } : profile;
+  }
   const email = sessionState.email;
-  if (!email?.trim()) return undefined;
+  if (!email?.trim()) return label ? { name: label } : undefined;
   return profile?.email?.trim().toLowerCase() === email.trim().toLowerCase() ? profile : { email };
 }
 

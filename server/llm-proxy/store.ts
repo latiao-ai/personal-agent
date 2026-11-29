@@ -32,6 +32,13 @@ export interface MonthlyLlmUsageSummary {
   revenue: number;
 }
 
+export interface StoredTenantLlmBudget {
+  tenantId: string;
+  maxTokensPerDay: number;
+  maxCostPerDay: number;
+  updatedAt: number;
+}
+
 export const LLM_TABLES_SQL = `
   CREATE TABLE IF NOT EXISTS llm_providers (
     id TEXT PRIMARY KEY,
@@ -63,6 +70,13 @@ export const LLM_TABLES_SQL = `
     cost REAL NOT NULL DEFAULT 0,
     revenue REAL NOT NULL DEFAULT 0,
     PRIMARY KEY (tenant_id, provider_id, date)
+  );
+
+  CREATE TABLE IF NOT EXISTS llm_tenant_budgets (
+    tenant_id TEXT PRIMARY KEY,
+    max_tokens_per_day INTEGER NOT NULL,
+    max_cost_per_day REAL NOT NULL,
+    updated_at INTEGER NOT NULL
   );
 `;
 
@@ -238,6 +252,46 @@ export class LlmProxyStore {
       revenue: Number(row?.revenue ?? 0),
     };
   }
+
+  getTenantBudget(tenantId: string): StoredTenantLlmBudget | null {
+    const row = this.db
+      .prepare(`SELECT tenant_id, max_tokens_per_day, max_cost_per_day, updated_at FROM llm_tenant_budgets WHERE tenant_id = ?`)
+      .get(tenantId) as Record<string, unknown> | undefined;
+    return row ? rowToTenantBudget(row) : null;
+  }
+
+  listTenantBudgets(): StoredTenantLlmBudget[] {
+    const rows = this.db
+      .prepare(`SELECT tenant_id, max_tokens_per_day, max_cost_per_day, updated_at FROM llm_tenant_budgets ORDER BY tenant_id ASC`)
+      .all() as Record<string, unknown>[];
+    return rows.map(rowToTenantBudget);
+  }
+
+  upsertTenantBudget(budget: StoredTenantLlmBudget): StoredTenantLlmBudget {
+    this.runInTransaction(() => {
+      this.db
+        .prepare(
+          `INSERT INTO llm_tenant_budgets (
+            tenant_id, max_tokens_per_day, max_cost_per_day, updated_at
+          ) VALUES (?, ?, ?, ?)
+          ON CONFLICT(tenant_id) DO UPDATE SET
+            max_tokens_per_day = excluded.max_tokens_per_day,
+            max_cost_per_day = excluded.max_cost_per_day,
+            updated_at = excluded.updated_at`,
+        )
+        .run(budget.tenantId, budget.maxTokensPerDay, budget.maxCostPerDay, budget.updatedAt);
+    });
+    return this.getTenantBudget(budget.tenantId)!;
+  }
+}
+
+function rowToTenantBudget(row: Record<string, unknown>): StoredTenantLlmBudget {
+  return {
+    tenantId: String(row.tenant_id),
+    maxTokensPerDay: Number(row.max_tokens_per_day),
+    maxCostPerDay: Number(row.max_cost_per_day),
+    updatedAt: Number(row.updated_at),
+  };
 }
 
 function rowToProvider(row: Record<string, unknown>): StoredLlmProvider {

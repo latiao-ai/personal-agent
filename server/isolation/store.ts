@@ -449,6 +449,13 @@ export class IsolationStore {
     return new Set(rows.map((r) => String(r.bot_id)));
   }
 
+  findTenantIdByBotId(botId: string): string | null {
+    const row = this.db
+      .prepare("SELECT tenant_id FROM vm_bots WHERE bot_id = ? LIMIT 1")
+      .get(botId) as { tenant_id?: unknown } | undefined;
+    return typeof row?.tenant_id === "string" && row.tenant_id.trim() ? row.tenant_id.trim() : null;
+  }
+
   savePreinstalledAccount(account: PreinstalledAccount): void {
     this.db
       .prepare(

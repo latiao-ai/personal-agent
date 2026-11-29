@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import type {
   ActionCategory,
@@ -61,8 +61,10 @@ export class ApprovalEngine {
 
   constructor(options: ApprovalEngineOptions = {}) {
     this.now = options.now ?? Date.now;
-    this.store = new ApprovalStore(options.dbPath ?? join(DATA_DIR, "approvals.sqlite"));
-    this.vault = options.vault ?? new ControlPlaneVault(this.now);
+    const dbPath = options.dbPath ?? join(DATA_DIR, "approvals.sqlite");
+    this.store = new ApprovalStore(dbPath);
+    const vaultFilePath = dbPath === ":memory:" ? undefined : join(dirname(dbPath), "control-plane-vault.enc.json");
+    this.vault = options.vault ?? new ControlPlaneVault(this.now, vaultFilePath ? { filePath: vaultFilePath } : undefined);
     this.reviewer = options.reviewer;
     this.reviewerTimeoutMs = options.reviewerTimeoutMs ?? DEFAULT_REVIEWER_TIMEOUT_MS;
   }

@@ -177,7 +177,7 @@ function moveFocus(event: ReactKeyboardEvent<HTMLElement>) {
 
 export function SettingsNav({ ctx, place, pages, current, query, hits, keyHits, onKey, onQuery, onOpen, onHit, onClose, narrow, onAdvanced = setAdvancedMode }: NavProps) {
   const summary = useAccountSummary();
-  const { profile } = useYou();
+  const { profile, session } = useYou();
   // Until main shares the account with a Cloud's page, its email is the one the place knows you by.
   const account = { ...summary, email: summary.email ?? (summary.plan ? profile?.email ?? null : null) };
   const placeLine = usePlaceSubLine(place);
@@ -185,9 +185,15 @@ export function SettingsNav({ ctx, place, pages, current, query, hits, keyHits, 
   const phone = usePhonePlaceState(!ctx.client);
   const listRef = useRef<HTMLDivElement>(null);
   const openSource = ctx.desktop && !window.ogb?.cloudAccount && !window.ogb?.cloudPlan;
+  const signedInName = session?.kind === "session" ? (profile?.name?.trim() || session.label.trim()) : "";
   const lines: Record<SettingsOwner, { badge: ReactNode; name: string; line: string; page: SettingsPageId }> = {
     place: { badge: <PlaceBadge place={place} size={24} />, name: place.name, line: placeLine, page: "overview" },
-    account: { badge: <YouAvatar size={24} />, name: t("settings.page.account"), line: accountLine(account, { browser: !ctx.desktop, place: place.name, openSource }), page: "account" },
+    account: {
+      badge: <YouAvatar size={24} />,
+      name: signedInName || t("settings.page.account"),
+      line: !ctx.desktop && signedInName ? t("settings.account.signedIn") : accountLine(account, { browser: !ctx.desktop, place: place.name, openSource }),
+      page: "account",
+    },
     app: { badge: <AppIcon size={24} />, name: ctx.desktop ? t("settings.page.app") : t("settings.page.browser"), line: appLine, page: "app" },
   };
   const dot = (page: SettingsPageId) => page === "phone" && phone.kind === "paired" && phone.connected ? "success" as const

@@ -12,6 +12,7 @@ import type {
   CustomerSession,
   MemoryChangeSuggestion,
   PortalAuditEntry,
+  PortalAuthSettings,
   PortalRole,
   PortalUserAccount,
   QrChallengeStatus,
@@ -249,6 +250,13 @@ export class PortalStore {
         updated_at INTEGER NOT NULL,
         updated_by TEXT NOT NULL,
         PRIMARY KEY (tenant_id, platform)
+      );
+
+      CREATE TABLE IF NOT EXISTS portal_auth_settings (
+        id TEXT PRIMARY KEY,
+        self_registration_enabled INTEGER NOT NULL DEFAULT 0,
+        updated_at INTEGER NOT NULL,
+        updated_by TEXT NOT NULL
       );
 
       ${LLM_TABLES_SQL}
@@ -759,6 +767,10 @@ export class PortalStore {
   listPortalUsers(): PortalUserAccount[] { return this.unified.listPortalUsers(); }
   updatePortalUserPassword(id: string, passwordHash: string, salt: string, updatedAt: number): boolean { return this.unified.updatePortalUserPassword(id, passwordHash, salt, updatedAt); }
   disablePortalUser(id: string, disabledAt: number): boolean { return this.unified.disablePortalUser(id, disabledAt); }
+  enablePortalUser(id: string, updatedAt: number): boolean { return this.unified.enablePortalUser(id, updatedAt); }
+  getUserSessionStats(now: number): Map<string, { activeSessionCount: number; lastLoginAt: number | null }> { return this.unified.getUserSessionStats(now); }
+  getAuthSettings(): PortalAuthSettings { return this.unified.getAuthSettings(); }
+  setAuthSettings(settings: PortalAuthSettings): void { this.unified.setAuthSettings(settings); }
   insertChannelBinding(binding: ChannelBinding): void { this.unified.insertChannelBinding(binding); }
   getChannelBinding(id: string): ChannelBinding | null { return this.unified.getChannelBinding(id); }
   findActiveChannelBinding(platform: ChannelPlatform, chatId: string): ChannelBinding | null { return this.unified.findActiveChannelBinding(platform, chatId); }

@@ -634,6 +634,7 @@ export interface ResolveOptions {
     tenantId: string;
     openId: string;
     displayName: string;
+    role?: string;
     userId?: string;
     username?: string;
     createdAt: number;
@@ -731,22 +732,23 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     const cust = options.portalCustomer(req);
     if (cust) {
       if (!isSameOrigin(req)) return deny(403, "forbidden: cross-origin request");
+      const scopes: readonly Scope[] = cust.role === "member" ? ["client"] : ["admin", "client"];
       const needed = requiredScope(method, path, options.features ?? {});
-      if (needed !== "client") {
+      if (!scopes.includes(needed)) {
         return deny(403, options.scopeRefusal?.(method, path) ?? `forbidden: this session lacks the ${needed} scope`);
       }
       const portalSession: SessionRecord = {
         id: cust.sessionId,
         tokenHash: "0".repeat(64),
         label: cust.displayName || cust.username || cust.openId,
-        scopes: ["client"],
+        scopes: [...scopes],
         createdAt: cust.createdAt,
         lastSeenAt: Date.now(),
         expiresAt: cust.expiresAt,
         ...(cust.userId ? { userId: `portal:${cust.userId}` } : {}),
       };
       return {
-        auth: { kind: "session", session: portalSession, via: "cookie", scopes: ["client"], portalTenantId: cust.tenantId },
+        auth: { kind: "session", session: portalSession, via: "cookie", scopes, portalTenantId: cust.tenantId },
         status: 401,
         error: "",
       };

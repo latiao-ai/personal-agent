@@ -41,9 +41,11 @@ function SimpleSidebarFooter({ owner, archived }: { owner: string | null; archiv
       <SidebarPlaceStatus place={place} className="mb-2 px-1" />
       <StorageNotice className="mb-2 px-1" />
       <AccountMoveStatus kind={move.kind} place={move.place} retry={move.retry} onOpen={openAccount} className="ps-1" />
-      <div className="flex items-center gap-2 not-first:mt-2">
-        <SidebarProfileMenu simple={account} />
-        <SidebarConnectApps />
+      <div className="flex items-center justify-between gap-2 not-first:mt-2">
+        <div className="min-w-0 flex-1">
+          <SidebarProfileMenu simple={account} />
+        </div>
+        <SidebarConnectApps circle />
         <UpdateIndicator />
       </div>
     </div>

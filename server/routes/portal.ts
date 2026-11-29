@@ -16,6 +16,17 @@ const unifiedLoginSchema = z.object({
   cookie: z.boolean().optional(),
 });
 
+const selfRegisterSchema = z.object({
+  username: z.string().min(2),
+  password: z.string().min(6),
+  displayName: z.string().min(1).optional(),
+  cookie: z.boolean().optional(),
+});
+
+const adminAuthSettingsSchema = z.object({
+  selfRegistrationEnabled: z.boolean(),
+});
+
 const adminCreateUserSchema = z.object({
   username: z.string().min(1),
   password: z.string().min(6),
@@ -264,6 +275,7 @@ export function handlePortalPageGuard(
 }
 
 const UNIFIED_AUTH_PATHS = new Set([
+  "/api/auth/config",
   "/api/auth/login",
   "/api/auth/me",
   "/api/auth/logout",
@@ -290,14 +302,33 @@ export function createPortalRoutes({ portal, gateway, onLocalLogout }: PortalRou
 
     try {
       // =====================================================================
-      // Unified Login Entry (`/api/auth/login`, `/api/auth/me`, `/api/auth/logout`)
-      // Self-registration is explicitly disabled (403).
+      // Unified Login Entry (`/api/auth/config`, `/api/auth/login`, `/api/auth/me`, `/api/auth/logout`, `/api/auth/register`)
+      // Self-registration is disabled by default (403) unless enabled by admin.
       // =====================================================================
+      if (path === "/api/auth/config" && method === "GET") {
+        const settings = portal.getAuthSettings();
+        return json(res, 200, { selfRegistrationEnabled: settings.selfRegistrationEnabled });
+      }
+
       if ((path === "/api/auth/register" || path === "/api/portal/auth/register") && method === "POST") {
-        return json(res, 403, {
-          error: "self_registration_disabled",
-          message: "不开放自助注册，请联系管理员在管理后台创建账号",
-        });
+        if (!portal.getAuthSettings().selfRegistrationEnabled) {
+          return json(res, 403, {
+            error: "self_registration_disabled",
+            message: "不开放自助注册，请联系管理员在管理后台创建账号",
+          });
+        }
+        const parsed = selfRegisterSchema.safeParse(await readBody(req));
+        if (!parsed.success) {
+          return json(res, 400, { error: "invalid_register_payload", issues: parsed.error.issues });
+        }
+        const result = portal.registerSelf(parsed.data);
+        if (parsed.data.cookie !== false) {
+          res.setHeader("set-cookie", [
+            formatSetCookie(PORTAL_SESSION_COOKIE, result.token, 24 * 60 * 60),
+            formatClearCookie(ADMIN_SESSION_COOKIE),
+          ]);
+        }
+        return json(res, 201, result);
       }
 
       if (path === "/api/auth/login" && method === "POST") {
@@ -817,6 +848,42 @@ export function createPortalRoutes({ portal, gateway, onLocalLogout }: PortalRou
       const userDisableMatch = /^\/api\/admin\/users\/([^/]+)\/disable$/.exec(path);
       if (userDisableMatch && method === "POST") {
         return json(res, 200, portal.disablePortalUserAsAdmin(adminSession, decodeURIComponent(userDisableMatch[1]!)));
+      }
+      const userEnableMatch = /^\/api\/admin\/users\/([^/]+)\/enable$/.exec(path);
+      if (userEnableMatch && method === "POST") {
+        return json(res, 200, portal.enablePortalUserAsAdmin(adminSession, decodeURIComponent(userEnableMatch[1]!)));
+      }
+      const userRevokeSessionsMatch = /^\/api\/admin\/users\/([^/]+)\/revoke-sessions$/.exec(path);
+      if (userRevokeSessionsMatch && method === "POST") {
+        return json(
+          res,
+          200,
+          portal.revokePortalUserSessionsAsAdmin(adminSession, decodeURIComponent(userRevokeSessionsMatch[1]!)),
+        );
+      }
+      const userSwitchMatch = /^\/api\/admin\/users\/([^/]+)\/switch-session$/.exec(path);
+      if (userSwitchMatch && method === "POST") {
+        const switched = portal.switchCustomerSessionAsAdmin(adminSession, decodeURIComponent(userSwitchMatch[1]!));
+        res.setHeader("set-cookie", [
+          formatSetCookie(PORTAL_SESSION_COOKIE, switched.customerSession.token, 24 * 60 * 60),
+          formatClearCookie(ADMIN_SESSION_COOKIE),
+        ]);
+        return json(res, 200, {
+          user: switched.user,
+          redirectTo: switched.redirectTo,
+          switchedToCustomerSession: true,
+        });
+      }
+
+      if (path === "/api/admin/auth-settings" && method === "GET") {
+        return json(res, 200, { settings: portal.getAuthSettings() });
+      }
+      if (path === "/api/admin/auth-settings" && method === "PUT") {
+        const parsed = adminAuthSettingsSchema.safeParse(await readBody(req));
+        if (!parsed.success) {
+          return json(res, 400, { error: "invalid_auth_settings", issues: parsed.error.issues });
+        }
+        return json(res, 200, { settings: portal.updateAuthSettingsAsAdmin(adminSession, parsed.data) });
       }
 
       if (path === "/api/admin/gateway/status" && method === "GET") {

@@ -391,4 +391,106 @@ describe("add-unified-login: unified auth, route guard, admin provisioning & ten
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("manages user account status (disable/enable/force-logout/switch) and self-registration toggle", async () => {
+    const adminLogin = await sendReq(baseUrl, "POST", "/api/auth/login", {
+      body: { username: "ops_root", password: "RootPassword#123" },
+    });
+    expect(adminLogin.status).toBe(200);
+    const adminCookie = extractCookies(adminLogin.headers);
+
+    // 1. Default auth config has selfRegistrationEnabled = false
+    const cfgBefore = await sendReq(baseUrl, "GET", "/api/auth/config");
+    expect(cfgBefore.status).toBe(200);
+    expect(cfgBefore.json.selfRegistrationEnabled).toBe(false);
+
+    // 2. Admin enables self-registration
+    const enableReg = await sendReq(baseUrl, "PUT", "/api/admin/auth-settings", {
+      cookie: adminCookie,
+      body: { selfRegistrationEnabled: true },
+    });
+    expect(enableReg.status).toBe(200);
+    expect((enableReg.json.settings as { selfRegistrationEnabled: boolean }).selfRegistrationEnabled).toBe(true);
+
+    const cfgAfter = await sendReq(baseUrl, "GET", "/api/auth/config");
+    expect(cfgAfter.status).toBe(200);
+    expect(cfgAfter.json.selfRegistrationEnabled).toBe(true);
+
+    // 3. Visitor self-registers and gets an active customer session
+    const selfReg = await sendReq(baseUrl, "POST", "/api/auth/register", {
+      body: { username: "self_user", password: "Password#123", displayName: "自助用户" },
+    });
+    expect(selfReg.status).toBe(201);
+    expect(selfReg.json.kind).toBe("customer");
+    expect(selfReg.json.redirectTo).toBe("/");
+    const userId = (selfReg.json.user as { id: string }).id;
+    const custCookie = extractCookies(selfReg.headers);
+
+    // 4. Admin lists users and sees activeSessionCount = 1 and lastLoginAt populated
+    const users1 = await sendReq(baseUrl, "GET", "/api/admin/users", { cookie: adminCookie });
+    expect(users1.status).toBe(200);
+    const listed1 = (users1.json.users as Array<{ id: string; activeSessionCount: number; lastLoginAt: number | null }>).find(
+      (u) => u.id === userId,
+    );
+    expect(listed1?.activeSessionCount).toBe(1);
+    expect(typeof listed1?.lastLoginAt).toBe("number");
+
+    // 5. Admin force-logs out user without disabling account
+    const revokeSess = await sendReq(baseUrl, "POST", `/api/admin/users/${encodeURIComponent(userId)}/revoke-sessions`, {
+      cookie: adminCookie,
+      body: {},
+    });
+    expect(revokeSess.status).toBe(200);
+    expect((await sendReq(baseUrl, "GET", "/api/auth/me", { cookie: custCookie })).status).toBe(401);
+
+    // User can still log in again
+    const relogin = await sendReq(baseUrl, "POST", "/api/auth/login", {
+      body: { username: "self_user", password: "Password#123" },
+    });
+    expect(relogin.status).toBe(200);
+
+    // 6. Admin disables then re-enables the user
+    expect(
+      (await sendReq(baseUrl, "POST", `/api/admin/users/${encodeURIComponent(userId)}/disable`, { cookie: adminCookie, body: {} }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await sendReq(baseUrl, "POST", "/api/auth/login", { body: { username: "self_user", password: "Password#123" } })).status,
+    ).toBe(401);
+
+    expect(
+      (await sendReq(baseUrl, "POST", `/api/admin/users/${encodeURIComponent(userId)}/enable`, { cookie: adminCookie, body: {} }))
+        .status,
+    ).toBe(200);
+    expect(
+      (await sendReq(baseUrl, "POST", "/api/auth/login", { body: { username: "self_user", password: "Password#123" } })).status,
+    ).toBe(200);
+
+    // 7. Admin switches into customer session
+    const switched = await sendReq(baseUrl, "POST", `/api/admin/users/${encodeURIComponent(userId)}/switch-session`, {
+      cookie: adminCookie,
+      body: {},
+    });
+    expect(switched.status).toBe(200);
+    expect(switched.json.redirectTo).toBe("/");
+    const switchedCookie = extractCookies(switched.headers);
+    const meSwitched = await sendReq(baseUrl, "GET", "/api/auth/me", { cookie: switchedCookie });
+    expect(meSwitched.status).toBe(200);
+    expect(meSwitched.json.kind).toBe("customer");
+
+    // 8. Admin closes self-registration again -> 403
+    expect(
+      (
+        await sendReq(baseUrl, "PUT", "/api/admin/auth-settings", {
+          cookie: adminCookie,
+          body: { selfRegistrationEnabled: false },
+        })
+      ).status,
+    ).toBe(200);
+    const regClosed = await sendReq(baseUrl, "POST", "/api/auth/register", {
+      body: { username: "blocked_user", password: "Password#123" },
+    });
+    expect(regClosed.status).toBe(403);
+    expect(regClosed.json.error).toBe("self_registration_disabled");
+  });
 });

@@ -2,6 +2,7 @@ import { pageIsThisComputer } from "@/lib/companion-bridge";
 import { t } from "@/lib/i18n";
 import { useStoreSelector } from "@/state/store-select";
 import { useWindowPlace, windowPlaceName } from "../WindowPlaceTitle";
+import { useYou } from "./account-summary";
 
 export type PlaceKind = "computer" | "cloud" | "team" | "server";
 
@@ -17,6 +18,7 @@ export interface SettingsPlace {
 export function useSettingsPlace(): SettingsPlace {
   const config = useStoreSelector((state) => state.config);
   const place = useWindowPlace();
+  const { profile, session } = useYou();
   const team = config?.team?.name;
   if (pageIsThisComputer()) {
     const name = place ? windowPlaceName(place, undefined) : t("rail.thisComputer");
@@ -26,7 +28,8 @@ export function useSettingsPlace(): SettingsPlace {
     const name = place ? windowPlaceName(place, team) : team || t("cloudSetup.myCloud");
     return { name, kind: team ? "team" : "cloud", color: place?.color ?? null, named: true };
   }
-  const name = place?.name || (typeof location === "undefined" ? "" : location.host) || t("rail.thisComputer");
+  const signedInUser = session?.kind === "session" ? (session.label.trim() || profile?.name?.trim() || "") : "";
+  const name = place?.name || signedInUser || (typeof location === "undefined" ? "" : location.host) || t("rail.thisComputer");
   return { name, kind: "server", color: place?.color ?? null, named: true };
 }
 

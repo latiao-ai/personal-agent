@@ -275,4 +275,233 @@ describe("RelayDriver (add-relay-bot-driver Step 1)", () => {
     expect(events.some((e) => e.type === "turn.completed" && e.ok === true)).toBe(true);
     await instance.dispose();
   });
+
+  it("recovers inline <tool_call> text, resolves agents_ prefix alias, executes tool, and returns final text", async () => {
+    let round = 0;
+    const executed: Array<{ name: string; args: Record<string, unknown> }> = [];
+    const proxy = makeProxy(async () => {
+      round += 1;
+      if (round === 1) {
+        return new Response(
+          JSON.stringify({
+            id: "cmpl_tc_1",
+            object: "chat.completion",
+            model: "deepseek-v4-1-flash",
+            choices: [
+              {
+                index: 0,
+                message: {
+                  role: "assistant",
+                  content: '<tool_call>\n{"name": "app_settings", "arguments": {"action": "get"}}\n</tool_call>',
+                },
+                finish_reason: "stop",
+              },
+            ],
+            usage: { prompt_tokens: 20, completion_tokens: 15, total_tokens: 35 },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          id: "cmpl_tc_2",
+          object: "chat.completion",
+          model: "deepseek-v4-1-flash",
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "我现在使用的是 deepseek-v4-1-flash 模型。" },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 45, completion_tokens: 18, total_tokens: 63 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const driver = new RelayDriver({
+      proxy,
+      tenantId: "tenant_a",
+      botId: "bot_1",
+      executeTool: async (call) => {
+        executed.push({ name: call.name, args: call.arguments });
+        return { ok: true, text: JSON.stringify({ model: "deepseek-v4-1-flash" }) };
+      },
+    });
+
+    const res = await driver.runTurn({
+      text: "你好呀，你现在用的是什么模型",
+      tools: [
+        {
+          type: "function",
+          function: {
+            name: "agents_app_settings",
+            description: "Read or update app settings",
+            parameters: { type: "object", properties: { action: { type: "string" } } },
+          },
+        },
+      ],
+    });
+
+    expect(round).toBe(2);
+    expect(executed).toEqual([{ name: "agents_app_settings", args: { action: "get" } }]);
+    expect(res.toolCallsExecuted).toBe(1);
+    expect(res.text).toBe("我现在使用的是 deepseek-v4-1-flash 模型。");
+    expect(res.text).not.toContain("<tool_call>");
+  });
+
+  it("retries once in plain text when model emits raw <tool_call> without matching tools", async () => {
+    let round = 0;
+    const proxy = makeProxy(async () => {
+      round += 1;
+      if (round === 1) {
+        return new Response(
+          JSON.stringify({
+            id: "cmpl_raw_1",
+            object: "chat.completion",
+            model: "deepseek-v4-1-flash",
+            choices: [
+              {
+                index: 0,
+                message: {
+                  role: "assistant",
+                  content: '<tool_call>\n{"name": "app_settings", "arguments": {"action": "get"}}\n</tool_call>',
+                },
+                finish_reason: "stop",
+              },
+            ],
+            usage: { prompt_tokens: 20, completion_tokens: 12, total_tokens: 32 },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          id: "cmpl_raw_2",
+          object: "chat.completion",
+          model: "deepseek-v4-1-flash",
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "你好！我目前使用的是 deepseek-v4-1-flash。" },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 40, completion_tokens: 15, total_tokens: 55 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const driver = new RelayDriver({ proxy, tenantId: "tenant_a", botId: "bot_1" });
+    const res = await driver.runTurn({ text: "你好呀，你现在用的是什么模型" });
+
+    expect(round).toBe(2);
+    expect(res.text).toBe("你好！我目前使用的是 deepseek-v4-1-flash。");
+    expect(res.text).not.toContain("<tool_call>");
+  });
+
+  it("streams incremental SSE content.delta events through ProviderAdapter when upstream returns text/event-stream", async () => {
+    let sawStreamFlag = false;
+    const proxy = makeProxy(async (_url, init) => {
+      const reqBody = JSON.parse(String(init?.body ?? "{}")) as { stream?: boolean };
+      sawStreamFlag = reqBody.stream === true;
+      const encoder = new TextEncoder();
+      const chunks = [
+        `data: ${JSON.stringify({ id: "cmpl_sse", model: "deepseek-v4-1-flash", choices: [{ index: 0, delta: { role: "assistant", content: "你好，" } }] })}\n\n`,
+        `data: ${JSON.stringify({ id: "cmpl_sse", model: "deepseek-v4-1-flash", choices: [{ index: 0, delta: { content: "我正在流式" } }] })}\n\n`,
+        `data: ${JSON.stringify({ id: "cmpl_sse", model: "deepseek-v4-1-flash", choices: [{ index: 0, delta: { content: "输出回复！" }, finish_reason: "stop" }], usage: { prompt_tokens: 12, completion_tokens: 9, total_tokens: 21 } })}\n\n`,
+        "data: [DONE]\n\n",
+      ];
+      const stream = new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        status: 200,
+        headers: { "content-type": "text/event-stream; charset=utf-8" },
+      });
+    });
+
+    const providerDriver = createRelayProviderDriver(() => proxy);
+    const instance = await providerDriver.create({
+      instanceId: RELAY_INSTANCE_ID,
+      displayName: "控制面中转",
+      environment: {},
+      enabled: true,
+      config: {},
+    });
+
+    const deltas: string[] = [];
+    const events: RuntimeEvent[] = [];
+    const done = new Promise<void>((resolve) => {
+      instance.adapter.onEvent((ev) => {
+        events.push(ev);
+        if (ev.type === "content.delta" && ev.streamKind === "assistant_text") {
+          deltas.push(ev.delta);
+        }
+        if (ev.type === "turn.completed") resolve();
+      });
+    });
+
+    await instance.adapter.sendTurn({ threadId: "th_sse", botId: "bot_1", text: "你好" });
+    await done;
+
+    expect(sawStreamFlag).toBe(true);
+    expect(deltas.length).toBeGreaterThanOrEqual(2);
+    expect(deltas.join("")).toBe("你好，我正在流式输出回复！");
+    expect(events.some((e) => e.type === "item.completed" && e.itemType === "assistant_text" && e.text === "你好，我正在流式输出回复！")).toBe(true);
+    expect(events.some((e) => e.type === "turn.completed" && e.ok === true && e.usage?.input === 12 && e.usage?.output === 9)).toBe(true);
+    await instance.dispose();
+  });
+
+  it("attributes usage and quota checks to the tenant resolved from botId", async () => {
+    const proxy = makeProxy(async () =>
+      new Response(
+        JSON.stringify({
+          id: "cmpl_tenant_resolve",
+          object: "chat.completion",
+          model: "deepseek-chat",
+          choices: [{ index: 0, message: { role: "assistant", content: "ok" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    const providerDriver = createRelayProviderDriver(() => proxy, {
+      defaultTenantId: "tenant_default",
+      resolveTenantId: (botId) => (botId === "bot_customer_a" ? "tenant_customer_a" : null),
+    });
+    const instance = await providerDriver.create({
+      instanceId: RELAY_INSTANCE_ID,
+      displayName: "控制面中转",
+      environment: {},
+      enabled: true,
+      config: {},
+    });
+
+    let completedOk = false;
+    const done = new Promise<void>((resolve) => {
+      instance.adapter.onEvent((ev) => {
+        if (ev.type === "turn.completed") {
+          completedOk = ev.ok;
+          resolve();
+        }
+      });
+    });
+
+    await instance.adapter.sendTurn({ threadId: "th_t1", botId: "bot_customer_a", text: "hi" });
+    await done;
+
+    const today = new Date().toISOString().slice(0, 10);
+    expect(completedOk).toBe(true);
+    expect(store.getUsage("tenant_customer_a", today).inputTokens).toBe(100);
+    expect(store.getUsage("tenant_customer_a", today).outputTokens).toBe(50);
+    expect(store.getUsage("tenant_default", today).inputTokens).toBe(0);
+    await instance.dispose();
+  });
 });

@@ -5,6 +5,7 @@ import type {
   ChannelBindingStatus,
   ChannelChatType,
   ChannelPlatform,
+  PortalAuthSettings,
   PortalRole,
   PortalUserAccount,
   TenantChannelAllowlist,
@@ -99,6 +100,89 @@ export class PortalUnifiedStore {
       .prepare(`UPDATE portal_users SET disabled_at = ?, updated_at = ? WHERE id = ? AND disabled_at IS NULL`)
       .run(disabledAt, disabledAt, id);
     return Number(res.changes) > 0;
+  }
+
+  enablePortalUser(id: string, updatedAt: number): boolean {
+    const res = this.db
+      .prepare(`UPDATE portal_users SET disabled_at = NULL, updated_at = ? WHERE id = ? AND disabled_at IS NOT NULL`)
+      .run(updatedAt, id);
+    return Number(res.changes) > 0;
+  }
+
+  getUserSessionStats(now: number): Map<string, { activeSessionCount: number; lastLoginAt: number | null }> {
+    const stats = new Map<string, { activeSessionCount: number; lastLoginAt: number | null }>();
+    const mergeRows = (rows: Record<string, unknown>[]) => {
+      for (const row of rows) {
+        const userId = String(row.uid ?? "");
+        if (!userId) continue;
+        const active = Number(row.active_count ?? 0);
+        const lastLogin = row.last_login !== null && row.last_login !== undefined ? Number(row.last_login) : null;
+        const prev = stats.get(userId);
+        if (!prev) {
+          stats.set(userId, { activeSessionCount: active, lastLoginAt: lastLogin });
+        } else {
+          stats.set(userId, {
+            activeSessionCount: prev.activeSessionCount + active,
+            lastLoginAt:
+              prev.lastLoginAt !== null && lastLogin !== null
+                ? Math.max(prev.lastLoginAt, lastLogin)
+                : (prev.lastLoginAt ?? lastLogin),
+          });
+        }
+      }
+    };
+
+    const custRows = this.db
+      .prepare(
+        `SELECT user_id AS uid,
+                SUM(CASE WHEN revoked_at IS NULL AND expires_at > ? THEN 1 ELSE 0 END) AS active_count,
+                MAX(created_at) AS last_login
+         FROM customer_sessions
+         WHERE user_id IS NOT NULL
+         GROUP BY user_id`,
+      )
+      .all(now) as Record<string, unknown>[];
+    mergeRows(custRows);
+
+    const adminRows = this.db
+      .prepare(
+        `SELECT admin_id AS uid,
+                SUM(CASE WHEN revoked_at IS NULL AND expires_at > ? THEN 1 ELSE 0 END) AS active_count,
+                MAX(created_at) AS last_login
+         FROM admin_sessions
+         GROUP BY admin_id`,
+      )
+      .all(now) as Record<string, unknown>[];
+    mergeRows(adminRows);
+
+    return stats;
+  }
+
+  getAuthSettings(): PortalAuthSettings {
+    const row = this.db
+      .prepare(`SELECT self_registration_enabled, updated_at, updated_by FROM portal_auth_settings WHERE id = 'default'`)
+      .get() as Record<string, unknown> | undefined;
+    if (!row) {
+      return { selfRegistrationEnabled: false, updatedAt: 0, updatedBy: "system" };
+    }
+    return {
+      selfRegistrationEnabled: Number(row.self_registration_enabled) === 1,
+      updatedAt: Number(row.updated_at),
+      updatedBy: String(row.updated_by),
+    };
+  }
+
+  setAuthSettings(settings: PortalAuthSettings): void {
+    this.db
+      .prepare(
+        `INSERT INTO portal_auth_settings (id, self_registration_enabled, updated_at, updated_by)
+         VALUES ('default', ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET
+           self_registration_enabled = excluded.self_registration_enabled,
+           updated_at = excluded.updated_at,
+           updated_by = excluded.updated_by`,
+      )
+      .run(settings.selfRegistrationEnabled ? 1 : 0, settings.updatedAt, settings.updatedBy);
   }
 
   insertChannelBinding(binding: ChannelBinding): void {

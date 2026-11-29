@@ -8,6 +8,7 @@ import {
   CreditCard,
   Cloud,
   FolderOpen,
+  Inbox,
   Info,
   HelpCircle,
   Keyboard,
@@ -47,6 +48,10 @@ import { useAutomationsNeedYou } from "./SidebarFooterNav";
 import { useCloudFilesReady } from "@/lib/cloud-files";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
 import { api, useStore, type Action, type AppSettingsSection } from "@/state/store";
+import { closeInbox, openInbox, useInboxPanel, useInboxSupport, useInboxView } from "@/state/inbox";
+import { useTeamPeople } from "@/state/team-people";
+import { inboxFixes, waitingCount } from "./inbox/inbox-view";
+import { inboxAttentionEntries, unreadConversations } from "./inbox/InboxActive";
 import { serverCheckPhase, serverUpdateRow, type ServerUpdateCheck, type ServerUpdatePhase } from "@/lib/server-update";
 import type { CloudAccountBridge, CloudAccountState } from "../../electron/cloud-account.mjs";
 import { updaterMessage, useUpdaterState, type UpdaterState } from "@/lib/updater";
@@ -311,8 +316,9 @@ export function phoneDevicesItem(state: PhonePlaceState, place: string, onSelect
   };
 }
 
-export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, onTeamMap, onFiles, onPublishedApps, onSkillBurgers, onTeamFiles, archived }: {
+export function toolMenuItems({ activeView, inbox, automationsNeedYou, onAutomations, onTeamMap, onFiles, onPublishedApps, onSkillBurgers, onTeamFiles, archived }: {
   activeView: string;
+  inbox?: { open: boolean; count: number; onSelect: () => void };
   automationsNeedYou: boolean;
   onAutomations: () => void;
   onTeamMap: () => void;
@@ -325,6 +331,7 @@ export function toolMenuItems({ activeView, automationsNeedYou, onAutomations, o
   archived?: ArchivedBots;
 }): SidebarMenuItem[] {
   return [
+    ...(inbox ? [{ key: "inbox", label: t("inbox.panel.title"), icon: <Inbox size={16} />, active: inbox.open, ...(inbox.count > 0 ? { value: inbox.count > 9 ? "9+" : String(inbox.count), attention: true } : {}), onSelect: inbox.onSelect }] : []),
     { key: "automations", label: t("sidebar.nav.automations"), icon: <Zap size={16} />, active: activeView === "routines", attention: automationsNeedYou, onSelect: onAutomations },
     { key: "team-map", label: t("sidebar.nav.teamMap"), icon: <UsersRound size={16} />, active: activeView === "team-map", onSelect: onTeamMap },
     ...(onFiles ? [{ key: "files", label: t("sidebar.nav.files"), icon: <FolderOpen size={16} />, active: activeView === "files", onSelect: onFiles }] : []),
@@ -584,6 +591,16 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
   const move = useAccountMove(state.config?.cloudHome === true, { onOpen: () => openSettings("plan"), onPairPhone: () => dispatch(phonePairingSettingsAction()) });
   const accounts = useAccounts();
   const news = useAnnouncements();
+  const inboxSupport = useInboxSupport();
+  const inboxView = useInboxView();
+  const inboxPanel = useInboxPanel();
+  const team = useTeamPeople();
+  const inboxCount = inboxSupport === "no" ? 0 : waitingCount(inboxView) + inboxFixes(team?.needsYou, inboxView).length + unreadConversations(inboxAttentionEntries(state, inboxView), inboxView);
+  const inboxItem = inboxSupport === "no" ? undefined : {
+    open: inboxPanel.open,
+    count: inboxCount,
+    onSelect: () => { if (inboxPanel.open) closeInbox(); else openInbox(); },
+  };
   const openSource = desktop && !window.ogb?.cloudAccount && !window.ogb?.cloudPlan;
   const planLine = !desktop ? undefined : cloudUsage ? t("sidebar.menu.plan.used", { plan: summary.plan ?? cloudPlanLabel(planSnapshot?.tier), percent: cloudUsage.value.replace(/\D+/g, "") })
     : summary.signedIn === false || summary.plan === t("settings.account.free") ? t("sidebar.menu.plan.free") : summary.plan ?? undefined;
@@ -607,6 +624,7 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
     ...(account || (circle && !advancedMode) ? { simple: {
       tools: toolMenuItems({
         activeView: state.activeView,
+        inbox: inboxItem,
         automationsNeedYou: account?.automationsNeedYou ?? automationsNeedYou,
         onAutomations: () => dispatch({ type: "showRoutines", view: "list" }),
         onTeamMap: () => dispatch({ type: "showTeamMap" }),
@@ -651,18 +669,24 @@ export function SidebarProfileMenu({ iconOnly = false, rail = false, circle = fa
         items={items}
         ariaLabel={name}
         onOpenChange={setMenuOpen}
-        triggerClassName={iconOnly || simple ? cn("shrink-0", circle || simple ? "rounded-full" : "rounded-xl") : "w-full"}
-        triggerTitle={iconOnly || simple ? label : undefined}
+        triggerClassName={iconOnly ? cn("shrink-0", circle ? "rounded-full" : "rounded-xl") : simple ? "max-w-full rounded-full" : "w-full"}
+        triggerTitle={iconOnly ? label : undefined}
         triggerLabel={label}
         triggerTour={account?.place.switchable ? "server-switcher" : undefined}
         renderTrigger={({ open }) => simple ? (
           <span
             ref={triggerRef}
             data-sidebar-account=""
-            className={cn("relative flex size-9 items-center justify-center rounded-full ring-2 transition-shadow", open ? "ring-ink/15" : "ring-transparent hover:ring-ink/10")}
+            className={cn(
+              "inline-flex max-w-full items-center gap-2.5 rounded-full py-0.5 pl-0.5 pr-2.5 text-left transition-colors",
+              open ? "bg-raised" : "hover:bg-ink/[0.06]",
+            )}
           >
-            <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={36} fallback={nameless} fontSize={14} className="ring-1 ring-inset ring-ink/[0.04]" />
-            {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute -right-0.5 -top-0.5 size-2.5 rounded-full ring-2 ring-panel", DOT_COLOR[dot])} />}
+            <span className="relative flex size-8 shrink-0 items-center justify-center rounded-full">
+              <InitialsAvatar initials={initials} avatarUrl={profile?.avatarUrl} size={32} fallback={nameless} fontSize={13} className="ring-1 ring-inset ring-ink/[0.04]" />
+              {dot && <span aria-hidden data-account-dot={dot} className={cn("absolute -right-0.5 -top-0.5 size-2.5 rounded-full ring-2 ring-panel", DOT_COLOR[dot])} />}
+            </span>
+            <span className="truncate text-[14px] font-medium leading-5 text-ink">{name}</span>
           </span>
         ) : iconOnly ? (
           <span

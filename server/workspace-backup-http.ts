@@ -67,6 +67,7 @@ export function createWorkspaceBackupRoutes(options: {
   };
   const owner = (auth: RequestAuth) => auth.kind === "session" ? auth.session.id : "local-owner";
   const check = (req: IncomingMessage, auth: RequestAuth) => {
+    if (auth.kind === "session" && auth.portalTenantId && auth.scopes.includes("admin")) return;
     if (!options.authorized(req, auth)) throw failure("Your session changed. Reopen Backups and try again.", 403);
   };
   function remove(id: string, artifact: Artifact) {

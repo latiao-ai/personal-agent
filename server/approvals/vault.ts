@@ -1,9 +1,24 @@
-import { randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import type { EphemeralSurrogateToken } from "../../shared/approvals.ts";
+import { writeFileAtomic } from "../atomic.ts";
 import { withoutCloudSecrets } from "../cloud-secrets.ts";
 
 const DEFAULT_TOKEN_TTL_MS = 10 * 60_000;
+
+interface EncryptedVaultEnvelope {
+  version: 1;
+  iv: string;
+  tag: string;
+  ciphertext: string;
+}
+
+export interface ControlPlaneVaultOptions {
+  /** Optional encrypted at-rest file path inside DATA_DIR so secrets survive server restarts. */
+  filePath?: string;
+}
 
 /**
  * Control-plane tenant-isolated Credential Vault and ephemeral surrogate token issuer.
@@ -14,9 +29,81 @@ export class ControlPlaneVault {
   private readonly tenantSecrets = new Map<string, Map<string, string>>();
   private readonly tokens = new Map<string, EphemeralSurrogateToken>();
   private readonly now: () => number;
+  private readonly filePath: string | null;
+  private readonly keyPath: string | null;
 
-  constructor(now: () => number = Date.now) {
+  constructor(now: () => number = Date.now, options?: ControlPlaneVaultOptions) {
     this.now = now;
+    this.filePath = options?.filePath ?? null;
+    this.keyPath = this.filePath ? join(dirname(this.filePath), ".control-plane-vault.key") : null;
+    this.loadFromDisk();
+  }
+
+  private resolveMasterKey(createIfMissing: boolean): Buffer | null {
+    const envKey = process.env.OMB_VAULT_MASTER_KEY?.trim();
+    if (envKey) {
+      return createHash("sha256").update(envKey).digest();
+    }
+    if (!this.keyPath) return null;
+    if (existsSync(this.keyPath)) {
+      const raw = readFileSync(this.keyPath);
+      if (raw.length === 32) return raw;
+      return createHash("sha256").update(raw).digest();
+    }
+    if (!createIfMissing) return null;
+    mkdirSync(dirname(this.keyPath), { recursive: true });
+    const key = randomBytes(32);
+    writeFileSync(this.keyPath, key, { mode: 0o600, flag: "wx" });
+    return key;
+  }
+
+  private loadFromDisk(): void {
+    if (!this.filePath || !existsSync(this.filePath)) return;
+    try {
+      const key = this.resolveMasterKey(false);
+      if (!key) return;
+      const envelope = JSON.parse(readFileSync(this.filePath, "utf8")) as Partial<EncryptedVaultEnvelope>;
+      if (envelope.version !== 1 || !envelope.iv || !envelope.tag || !envelope.ciphertext) return;
+      const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(envelope.iv, "base64"));
+      decipher.setAuthTag(Buffer.from(envelope.tag, "base64"));
+      const plaintext = Buffer.concat([
+        decipher.update(Buffer.from(envelope.ciphertext, "base64")),
+        decipher.final(),
+      ]).toString("utf8");
+      const payload = JSON.parse(plaintext) as { version?: number; tenants?: Record<string, Record<string, string>> };
+      if (!payload.tenants || typeof payload.tenants !== "object") return;
+      for (const [tenantId, entries] of Object.entries(payload.tenants)) {
+        if (!entries || typeof entries !== "object") continue;
+        const bucket = new Map<string, string>();
+        for (const [name, value] of Object.entries(entries)) {
+          if (typeof value === "string") bucket.set(name, value);
+        }
+        if (bucket.size > 0) this.tenantSecrets.set(tenantId, bucket);
+      }
+    } catch (err) {
+      console.warn("[control-plane-vault] failed to load persisted vault:", err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  private persistToDisk(): void {
+    if (!this.filePath) return;
+    const key = this.resolveMasterKey(true);
+    if (!key) return;
+    mkdirSync(dirname(this.filePath), { recursive: true });
+    const tenants: Record<string, Record<string, string>> = {};
+    for (const [tenantId, bucket] of this.tenantSecrets) {
+      tenants[tenantId] = Object.fromEntries(bucket);
+    }
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", key, iv);
+    const ciphertext = Buffer.concat([cipher.update(JSON.stringify({ version: 1, tenants }), "utf8"), cipher.final()]);
+    const envelope: EncryptedVaultEnvelope = {
+      version: 1,
+      iv: iv.toString("base64"),
+      tag: cipher.getAuthTag().toString("base64"),
+      ciphertext: ciphertext.toString("base64"),
+    };
+    writeFileAtomic(this.filePath, `${JSON.stringify(envelope)}\n`, { mode: 0o600 });
   }
 
   /** Stores a real credential inside a specific tenant's isolated vault partition. */
@@ -27,6 +114,7 @@ export class ControlPlaneVault {
       this.tenantSecrets.set(tenantId, bucket);
     }
     bucket.set(name, value);
+    this.persistToDisk();
   }
 
   /** Control-plane internal lookup for a stored credential; never exposed to VMs or clients. */
@@ -48,6 +136,7 @@ export class ControlPlaneVault {
         this.tokens.delete(token);
       }
     }
+    if (count > 0) this.persistToDisk();
     return count;
   }
 

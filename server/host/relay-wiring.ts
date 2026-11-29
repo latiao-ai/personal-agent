@@ -22,6 +22,7 @@ export interface RelayMigratableStore {
 export interface RelayWiring {
   readonly drivers: readonly AnyProviderDriver[];
   attachProxy(proxy: ControlPlaneLlmProxy): void;
+  attachTenantResolver(resolver: (botId?: string) => string | null | undefined): void;
   getProxy(): ControlPlaneLlmProxy | null;
   providerConfigs(): InstanceConfigMap;
   activeSelection(): ModelSelection;
@@ -40,10 +41,15 @@ export interface RelayWiring {
  * - Automatically migrates legacy CLI sessions on their next idle turn with a one-time notice,
  *   never interrupting an in-progress turn.
  */
-export function createRelayWiring(options?: { defaultTenantId?: string }): RelayWiring {
+export function createRelayWiring(options?: {
+  defaultTenantId?: string;
+  resolveTenantId?: (botId?: string) => string | null | undefined;
+}): RelayWiring {
   let activeProxy: ControlPlaneLlmProxy | null = null;
+  let tenantResolver: ((botId?: string) => string | null | undefined) | null = options?.resolveTenantId ?? null;
   const relayDriver = createRelayProviderDriver(() => activeProxy, {
     defaultTenantId: options?.defaultTenantId ?? "tenant_default",
+    resolveTenantId: (botId) => tenantResolver?.(botId) ?? null,
   });
   const drivers: readonly AnyProviderDriver[] = [relayDriver];
 
@@ -56,6 +62,9 @@ export function createRelayWiring(options?: { defaultTenantId?: string }): Relay
     drivers,
     attachProxy(proxy: ControlPlaneLlmProxy) {
       activeProxy = proxy;
+    },
+    attachTenantResolver(resolver: (botId?: string) => string | null | undefined) {
+      tenantResolver = resolver;
     },
     getProxy() {
       return activeProxy;

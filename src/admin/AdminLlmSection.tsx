@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { Activity, Cpu, KeyRound, RefreshCw } from "lucide-react";
 
 import type { AdminLlmProviderView, LlmPricing } from "../../shared/llm-proxy";
+import { AdminTenantBudgetCard } from "./AdminTenantBudgetCard";
 
 interface AdminLlmSectionProps {
   providers: AdminLlmProviderView[];
+  tenantIds?: string[];
   onRefresh: () => Promise<void>;
   onNotify: (msg: string) => void;
   onError: (msg: string) => void;
@@ -21,7 +23,7 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return data;
 }
 
-export function AdminLlmSection({ providers, onRefresh, onNotify, onError }: AdminLlmSectionProps) {
+export function AdminLlmSection({ providers, tenantIds = [], onRefresh, onNotify, onError }: AdminLlmSectionProps) {
   const [editingId, setEditingId] = useState<string>("");
   const [name, setName] = useState("DeepSeek 中转站");
   const [baseUrl, setBaseUrl] = useState("https://");
@@ -478,6 +480,8 @@ export function AdminLlmSection({ providers, onRefresh, onNotify, onError }: Adm
           )}
         </div>
       </form>
+
+      <AdminTenantBudgetCard tenantIds={tenantIds} onNotify={onNotify} onError={onError} />
     </section>
   );
 }
