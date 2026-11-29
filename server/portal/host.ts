@@ -34,6 +34,7 @@ export interface PortalHostDeps {
   threadSink?: GatewayThreadSink;
   autoStartGateway?: boolean;
   onProvisionTenantBots?: (input: { tenantId: string; username: string; displayName: string; workDirRoot: string }) => void;
+  onLocalLogout?: (req: IncomingMessage) => string | null;
 }
 
 /** Composes PortalEngine, multi-platform resident GatewayHost, and ControlPlaneLlmProxy outside server/index.ts. */
@@ -49,7 +50,7 @@ export function createPortalHost(dataDir: string, deps: PortalHostDeps): PortalH
   });
   const gateway = createGatewayHost(dataDir, { portal: engine, threadSink: deps.threadSink });
   const llmProxy = createLlmProxyHost({ vault: deps.approvals.vault, engine: engine.llmProxy });
-  const portalRoutes = createPortalRoutes({ portal: engine, gateway: gateway.engine });
+  const portalRoutes = createPortalRoutes({ portal: engine, gateway: gateway.engine, onLocalLogout: deps.onLocalLogout });
 
   if (deps.autoStartGateway !== false) {
     void gateway.start().catch((err: unknown) => {

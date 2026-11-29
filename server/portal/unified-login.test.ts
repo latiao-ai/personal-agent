@@ -289,4 +289,106 @@ describe("add-unified-login: unified auth, route guard, admin provisioning & ten
     expect(reloginA.status).toBe(401);
     expect(reloginA.json.error).toBe("account_disabled");
   });
+
+  it("revokes both portal session and local paired session on POST /api/auth/logout", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omb-unified-logout-"));
+    const tickets = createTicketHost(dir);
+    const approvals = createApprovalHost(dir);
+    const patrol = createPatrolHost(dir, { tickets: tickets.engine, approvals: approvals.engine });
+    const memorySkill = createMemorySkillHost(dir);
+    const isolation = createIsolationHost(dir, { memorySkill: memorySkill.engine, vault: approvals.engine.vault });
+    const revokedHeaders: string[] = [];
+    const localPortal = createPortalHost(dir, {
+      tickets: tickets.engine,
+      approvals: approvals.engine,
+      patrol: patrol.engine,
+      memorySkill: memorySkill.engine,
+      isolation: isolation.engine,
+      autoStartGateway: false,
+      onLocalLogout: (req) => {
+        if (req.headers.cookie) revokedHeaders.push(req.headers.cookie);
+        return "omb_session_local=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0";
+      },
+    });
+    localPortal.engine.createAdminAccount("bootstrap", {
+      username: "ops_root",
+      password: "RootPassword#123",
+    });
+
+    const srv = http.createServer(async (req, res) => {
+      const url = new URL(req.url ?? "/", "http://127.0.0.1");
+      const json = (r: http.ServerResponse, status: number, payload: unknown) => {
+        r.writeHead(status, { "content-type": "application/json; charset=utf-8" });
+        r.end(JSON.stringify(payload));
+      };
+      const readBody = async (r: http.IncomingMessage) => {
+        const chunks: Buffer[] = [];
+        for await (const c of r) chunks.push(Buffer.from(c));
+        return chunks.length === 0 ? {} : JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      };
+      const handled = await localPortal.dispatch({
+        req,
+        res,
+        url,
+        path: url.pathname,
+        method: req.method ?? "GET",
+        auth: { kind: "loopback", scopes: [], trust: "service" },
+        json,
+        readBody,
+      });
+      if (!handled) json(res, 404, { error: "not_found" });
+    });
+    await new Promise<void>((resolve) => srv.listen(0, "127.0.0.1", resolve));
+    const addr = srv.address();
+    const url = typeof addr === "object" && addr ? `http://127.0.0.1:${addr.port}` : "http://127.0.0.1";
+
+    try {
+      const adminLogin = await sendReq(url, "POST", "/api/auth/login", {
+        body: { username: "ops_root", password: "RootPassword#123" },
+      });
+      expect(adminLogin.status).toBe(200);
+      const adminCookie = extractCookies(adminLogin.headers);
+      const createCust = await sendReq(url, "POST", "/api/admin/users", {
+        cookie: adminCookie,
+        body: {
+          username: "cust_logout",
+          password: "Password#123",
+          role: "customer",
+          tenantId: "tenant_logout",
+          autoSwitchSession: false,
+        },
+      });
+      expect(createCust.status).toBe(201);
+
+      const login = await sendReq(url, "POST", "/api/auth/login", {
+        body: { username: "cust_logout", password: "Password#123" },
+      });
+      expect(login.status).toBe(200);
+      const portalCookie = extractCookies(login.headers);
+      const combinedCookie = `${portalCookie}; omb_session_local=omb_sess_fake_owner`;
+
+      const logout = await sendReq(url, "POST", "/api/auth/logout", { cookie: combinedCookie });
+      expect(logout.status).toBe(200);
+      expect(revokedHeaders).toEqual([combinedCookie]);
+
+      const setCookies = Array.isArray(logout.headers["set-cookie"])
+        ? logout.headers["set-cookie"]
+        : [String(logout.headers["set-cookie"] ?? "")];
+      expect(setCookies.some((c) => c.startsWith("omb_portal_session=;") && c.includes("Max-Age=0"))).toBe(true);
+      expect(setCookies.some((c) => c.startsWith("omb_admin_session=;") && c.includes("Max-Age=0"))).toBe(true);
+      expect(setCookies.some((c) => c.startsWith("omb_session_local=;") && c.includes("Max-Age=0"))).toBe(true);
+
+      const meAfter = await sendReq(url, "GET", "/api/auth/me", { cookie: portalCookie });
+      expect(meAfter.status).toBe(401);
+    } finally {
+      await new Promise<void>((resolve) => srv.close(() => resolve()));
+      localPortal.close();
+      isolation.close();
+      memorySkill.close();
+      patrol.close();
+      approvals.close();
+      tickets.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

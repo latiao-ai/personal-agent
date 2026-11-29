@@ -86,8 +86,16 @@ async function chooseRoot(): Promise<React.ReactNode> {
     void loadTheme();
     return <App />;
   }
+  if (portalAuth?.authenticated && portalAuth.kind === "admin") {
+    window.location.replace("/admin");
+    return null;
+  }
   const session = await readSessionState();
   if (session.kind === "unauthenticated") {
+    if (!window.ogb && session.error !== TEAM_LEFT_REFUSAL) {
+      window.location.replace("/login");
+      return null;
+    }
     await pageLanguage;
     if (session.error === TEAM_LEFT_REFUSAL) {
       signInGateShown("team_left");
@@ -99,10 +107,16 @@ async function chooseRoot(): Promise<React.ReactNode> {
   }
   forgetEndedSession();
   if (session.kind === "session") rememberTeamSignIn(session.teamSignIn);
-  if (session.kind === "loopback" && session.trust === "service") {
-    signInGateShown("service_trust");
-    await pageLanguage;
-    return <PairPage initialCode={null} reason={t("pair.serviceTrust")} />;
+  if (session.kind === "loopback") {
+    if (!window.ogb) {
+      window.location.replace("/login");
+      return null;
+    }
+    if (session.trust === "service") {
+      signInGateShown("service_trust");
+      await pageLanguage;
+      return <PairPage initialCode={null} reason={t("pair.serviceTrust")} />;
+    }
   }
   if (location.pathname === "/desktop-viewer") {
     const { DesktopViewer } = await import("./components/DesktopViewer");

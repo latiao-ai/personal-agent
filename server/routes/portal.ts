@@ -273,13 +273,15 @@ const UNIFIED_AUTH_PATHS = new Set([
 export interface PortalRouteDeps {
   portal: PortalEngine;
   gateway?: ChannelGatewayEngine;
+  /** Revokes any local paired/browser session on `POST /api/auth/logout` and returns its Set-Cookie clear header. */
+  onLocalLogout?: (req: IncomingMessage) => string | null;
 }
 
 /**
  * HTTP routes for Unified Auth (`/api/auth/login|me|logout|register`),
  * Customer Web Portal (`/api/portal/*`), and Admin Console (`/api/admin/*`).
  */
-export function createPortalRoutes({ portal, gateway }: PortalRouteDeps): RouteHandler {
+export function createPortalRoutes({ portal, gateway, onLocalLogout }: PortalRouteDeps): RouteHandler {
   return async ({ req, res, path, method, url, json, readBody }: RouteContext) => {
     const isUnifiedAuth = UNIFIED_AUTH_PATHS.has(path);
     if (!isUnifiedAuth && !path.startsWith("/api/portal/") && !path.startsWith("/api/admin/")) {
@@ -339,9 +341,11 @@ export function createPortalRoutes({ portal, gateway }: PortalRouteDeps): RouteH
         const adminTok = extractToken(req, ADMIN_SESSION_COOKIE);
         if (custTok) portal.logoutCustomer(custTok);
         if (adminTok) portal.logoutAdmin(adminTok);
+        const localClearCookie = onLocalLogout?.(req);
         res.setHeader("set-cookie", [
           formatClearCookie(PORTAL_SESSION_COOKIE),
           formatClearCookie(ADMIN_SESSION_COOKIE),
+          ...(localClearCookie ? [localClearCookie] : []),
         ]);
         return json(res, 200, { ok: true });
       }
