@@ -43,7 +43,7 @@ export function AdminUsersSection({ users, onRefresh, onNotify, onError }: Admin
     try {
       const res = await api<{
         user: PortalUserAccount;
-        autoRedirectTo: "/portal" | null;
+        autoRedirectTo: "/" | null;
         switchedToCustomerSession: boolean;
       }>("/api/admin/users", {
         method: "POST",

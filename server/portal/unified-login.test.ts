@@ -180,7 +180,7 @@ describe("add-unified-login: unified auth, route guard, admin provisioning & ten
     expect(adminOnPortal.status).toBe(302);
     expect(adminOnPortal.headers.location).toBe("/admin");
 
-    // 4. Admin creates test account `tanghaonan` -> auto-switches to customer session & returns /portal
+    // 4. Admin creates test account `tanghaonan` -> auto-switches to customer session & returns /
     const sampleSecret = "TestSample#9988";
     const createRes = await sendReq(baseUrl, "POST", "/api/admin/users", {
       cookie: adminCookie,
@@ -194,20 +194,25 @@ describe("add-unified-login: unified auth, route guard, admin provisioning & ten
       },
     });
     expect(createRes.status).toBe(201);
-    expect(createRes.json.autoRedirectTo).toBe("/portal");
+    expect(createRes.json.autoRedirectTo).toBe("/");
     expect(createRes.json.switchedToCustomerSession).toBe(true);
     expect(createRes.body).not.toContain(sampleSecret);
     const customerCookie = extractCookies(createRes.headers);
 
-    // New test account can immediately open /portal without re-logging in
-    expect((await sendReq(baseUrl, "GET", "/portal", { cookie: customerCookie })).status).toBe(200);
+    // Direct access to /portal as a customer redirects to /
+    const custOnPortal = await sendReq(baseUrl, "GET", "/portal", { cookie: customerCookie });
+    expect(custOnPortal.status).toBe(302);
+    expect(custOnPortal.headers.location).toBe("/");
     const meRes = await sendReq(baseUrl, "GET", "/api/portal/auth/me", { cookie: customerCookie });
     expect(meRes.status).toBe(200);
+    const unifiedMe = await sendReq(baseUrl, "GET", "/api/auth/me", { cookie: customerCookie });
+    expect(unifiedMe.status).toBe(200);
+    expect(unifiedMe.json.redirectTo).toBe("/");
 
-    // Customer trying to access /admin -> 302 /portal (HTML) or 403 (JSON)
+    // Customer trying to access /admin -> 302 / (HTML) or 403 (JSON)
     const custOnAdminHtml = await sendReq(baseUrl, "GET", "/admin", { cookie: customerCookie });
     expect(custOnAdminHtml.status).toBe(302);
-    expect(custOnAdminHtml.headers.location).toBe("/portal");
+    expect(custOnAdminHtml.headers.location).toBe("/");
 
     const custOnAdminJson = await sendReq(baseUrl, "GET", "/admin", {
       cookie: customerCookie,

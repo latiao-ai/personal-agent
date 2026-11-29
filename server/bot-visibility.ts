@@ -30,7 +30,9 @@ export type RoutineRef = { botId?: unknown; groupId?: unknown; name?: unknown; s
 
 /** `all`: every bot and room. On a Team Cloud an admin session is `all` with its address, and still sees only the
  * conversations its person may (audience.ts): its own private chats, never another person's. */
-export type Viewer = { kind: "all"; email?: string } | { kind: "member"; email?: string };
+export type Viewer =
+  | { kind: "all"; email?: string }
+  | { kind: "member"; email?: string; tenantId?: string };
 
 export const SEES_EVERYTHING: Viewer = { kind: "all" };
 
@@ -191,6 +193,7 @@ export class VisibleSet {
   private readonly viewer: Viewer;
   private readonly ownerOf: (threadId: string) => ThreadOwner | undefined;
   private readonly audiences: ThreadAudiences | null;
+  private readonly allowedBotIds: ReadonlySet<string> | null;
   private threads: Map<string, ThreadOwner> | null = null;
   private readonly botMemo = new Map<string, boolean>();
 
@@ -200,11 +203,13 @@ export class VisibleSet {
     viewer: Viewer,
     ownerOf?: (threadId: string) => ThreadOwner | undefined,
     audiences?: ThreadAudiences,
+    allowedBotIds?: ReadonlySet<string>,
   ) {
     this.viewer = viewer;
     this.audiences = audiences ?? null;
+    this.allowedBotIds = allowedBotIds ?? null;
     // On a Team Cloud nobody's view is everything, an admin's included: each conversation has its own audience.
-    this.everything = this.audiences === null && (viewer.kind === "all" ||
+    this.everything = this.audiences === null && this.allowedBotIds === null && (viewer.kind === "all" ||
       (!bots.some((bot) => isRestricted(bot.visibility)) && !groups.some((group) => isRestricted(group.audienceFloor))));
     this.ownerOf = ownerOf ?? ((threadId) => this.indexedOwner(threadId));
     if (this.everything) return;
@@ -231,7 +236,11 @@ export class VisibleSet {
     let seen = this.botMemo.get(id);
     if (seen === undefined) {
       const bot = this.bots.get(id);
-      seen = bot && this.someoneElsesOwn(bot) ? false : this.viewer.kind === "all" || Boolean(bot && viewerSees(this.viewer, bot.visibility));
+      if (this.allowedBotIds !== null) {
+        seen = Boolean(bot) && this.allowedBotIds.has(id);
+      } else {
+        seen = bot && this.someoneElsesOwn(bot) ? false : this.viewer.kind === "all" || Boolean(bot && viewerSees(this.viewer, bot.visibility));
+      }
       this.botMemo.set(id, seen);
     }
     return seen;

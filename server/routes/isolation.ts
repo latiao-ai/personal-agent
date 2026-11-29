@@ -50,7 +50,7 @@ const networkProbeSchema = z.object({
 const registerBotSchema = z.object({
   tenantId: z.string().min(1),
   botId: z.string().min(1),
-  role: z.enum(["purchasing", "patrol", "followup", "custom"]),
+  role: z.enum(["lead", "purchasing", "patrol", "followup", "custom"]),
   toolAllowlist: z.array(z.string().min(1)).optional(),
   allowedConnectors: z.array(z.string().min(1)).optional(),
 });

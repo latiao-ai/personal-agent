@@ -32,6 +32,7 @@ export interface UnifiedOpsDeps {
   registerTenantMember: (input: { tenantId: string; openId: string; displayName?: string; role: PortalRole }) => unknown;
   recordAudit: (entry: Omit<PortalAuditEntry, "id" | "at">) => PortalAuditEntry;
   onBindingsChanged: () => void;
+  onProvisionTenantBots?: (input: { tenantId: string; username: string; displayName: string; workDirRoot: string }) => void;
   throwError: (status: number, code: string, message: string) => never;
 }
 
@@ -96,7 +97,7 @@ export class PortalUnifiedOps {
     const issued = this.issueCustomerSessionForUser(user);
     return {
       kind: "customer",
-      redirectTo: "/portal",
+      redirectTo: "/",
       token: issued.token,
       session: issued.session,
     };
@@ -188,7 +189,7 @@ export class PortalUnifiedOps {
     },
   ): {
     user: PortalUserAccount;
-    autoRedirectTo: "/portal" | null;
+    autoRedirectTo: "/" | null;
     customerSession?: { token: string; session: CustomerSession };
   } {
     const username = input.username.trim();
@@ -227,21 +228,29 @@ export class PortalUnifiedOps {
     };
     this.deps.store.insertPortalUser(stored);
 
-    // Ensure tenant VM & member record exist for customer accounts so /portal works immediately.
+    // Ensure tenant VM, member record, and primary bot exist for customer accounts so / works immediately.
     if (input.role === "customer" && tenantId) {
       const existingVm = this.deps.isolation.store.getTenantVm(tenantId);
-      if (!existingVm) {
-        this.deps.isolation.provisionTenant({
-          tenantId,
-          openIds: [`user:${username}`],
-        });
-      }
+      const vm = existingVm ?? this.deps.isolation.provisionTenant({
+        tenantId,
+        openIds: [`user:${username}`],
+      });
       this.deps.registerTenantMember({
         tenantId,
         openId: `user:${username}`,
         displayName: stored.displayName,
         role: tenantRole,
       });
+      if (this.deps.onProvisionTenantBots) {
+        this.deps.onProvisionTenantBots({
+          tenantId,
+          username,
+          displayName: stored.displayName,
+          workDirRoot: vm.diskPath,
+        });
+      } else if (this.deps.isolation.store.listBotProfiles(tenantId).length === 0) {
+        this.deps.isolation.registerBot({ tenantId, botId: "default-bot", role: "lead" });
+      }
     }
 
     const user = stripUserSecrets(stored);
@@ -264,10 +273,10 @@ export class PortalUnifiedOps {
     });
 
     // When creating a customer/test account (e.g. tanghaonan), auto-issue a customer session
-    // so the admin console can immediately jump to /portal without putting any password in URL.
+    // so the admin console can immediately jump to / without putting any password in URL.
     if (input.role === "customer" && input.autoSwitchSession !== false) {
       const customerSession = this.issueCustomerSessionForUser(user);
-      return { user, autoRedirectTo: "/portal", customerSession };
+      return { user, autoRedirectTo: "/", customerSession };
     }
     return { user, autoRedirectTo: null };
   }

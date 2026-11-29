@@ -4,12 +4,12 @@ import { KeyRound, ShieldCheck } from "lucide-react";
 interface UnifiedAuthMe {
   authenticated: boolean;
   kind?: "customer" | "admin";
-  redirectTo?: "/portal" | "/admin";
+  redirectTo?: "/" | "/admin";
 }
 
 interface UnifiedLoginResponse {
   kind: "customer" | "admin";
-  redirectTo: "/portal" | "/admin";
+  redirectTo: "/" | "/admin";
   error?: string;
   message?: string;
 }

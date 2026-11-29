@@ -231,7 +231,11 @@ export function handlePortalPageGuard(
   const wantsJson = String(req.headers.accept ?? "").includes("application/json");
 
   if (isPortal) {
-    if (custSession) return false;
+    if (custSession) {
+      res.writeHead(302, { location: "/", "cache-control": "no-store" });
+      res.end();
+      return true;
+    }
     if (adminSession) {
       res.writeHead(302, { location: "/admin", "cache-control": "no-store" });
       res.end();
@@ -250,7 +254,7 @@ export function handlePortalPageGuard(
       res.end(JSON.stringify({ error: "customer_forbidden_on_admin", message: "客户账号无权访问管理后台" }));
       return true;
     }
-    res.writeHead(302, { location: "/portal", "cache-control": "no-store" });
+    res.writeHead(302, { location: "/", "cache-control": "no-store" });
     res.end();
     return true;
   }
@@ -325,7 +329,7 @@ export function createPortalRoutes({ portal, gateway }: PortalRouteDeps): RouteH
         const custTok = extractToken(req, PORTAL_SESSION_COOKIE);
         const custSession = portal.authenticateCustomer(custTok);
         if (custSession) {
-          return json(res, 200, { authenticated: true, kind: "customer", redirectTo: "/portal", session: custSession });
+          return json(res, 200, { authenticated: true, kind: "customer", redirectTo: "/", session: custSession });
         }
         return json(res, 401, { authenticated: false, error: "unauthenticated", message: "请先登录" });
       }
@@ -394,7 +398,7 @@ export function createPortalRoutes({ portal, gateway }: PortalRouteDeps): RouteH
           return json(res, 200, { session });
         }
 
-        const requestedTenantId = url.searchParams.get("tenantId");
+        const requestedTenantId = url.searchParams.get("tenantId") ?? url.searchParams.get("requestedTenantId");
 
         // Page 1: Bots
         if (path === "/api/portal/bots" && method === "GET") {

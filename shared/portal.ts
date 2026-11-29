@@ -56,7 +56,7 @@ export interface PortalUserAccount {
 export type UnifiedLoginResult =
   | {
       kind: "customer";
-      redirectTo: "/portal";
+      redirectTo: "/";
       token: string;
       session: CustomerSession;
     }

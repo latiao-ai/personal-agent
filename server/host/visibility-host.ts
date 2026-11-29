@@ -18,12 +18,17 @@ export interface VisibilityHostDeps {
   team: boolean;
   audiencesFor(viewer: Viewer): ThreadAudiences | undefined;
   threadsReferencing(name: string): readonly string[];
+  /** Bot IDs registered to a unified portal customer tenant (`vm_bots`). */
+  tenantBotIds?(tenantId: string): ReadonlySet<string>;
 }
 
 export function createVisibilityHost(deps: VisibilityHostDeps) {
   const store = { get bots() { return deps.store().bots; }, get groups() { return deps.store().groups; }, bot: (id: string) => deps.store().bot(id),
     group: (id: string) => deps.store().group(id), botByThread: (id: string) => deps.store().botByThread(id), groupByThread: (id: string) => deps.store().groupByThread(id) };
   function viewerFor(auth: RequestAuth): Viewer {
+    if (auth.kind === "session" && auth.portalTenantId) {
+      return { kind: "member", tenantId: auth.portalTenantId };
+    }
     if (auth.kind === "loopback" || (auth.scopes.includes("admin") && !deps.team)) return SEES_EVERYTHING;
     if (auth.scopes.includes("admin")) return { kind: "all", email: auth.session.email ?? "" };
     return { kind: "member", ...(auth.session.email ? { email: auth.session.email } : {}) };
@@ -43,6 +48,17 @@ export function createVisibilityHost(deps: VisibilityHostDeps) {
     return owner ?? undefined;
   }
   function visibleTo(viewer: Viewer): VisibleSet {
+    if (viewer.kind === "member" && viewer.tenantId) {
+      const allowed = deps.tenantBotIds?.(viewer.tenantId) ?? new Set<string>();
+      const key = `tenant:${viewer.tenantId}:${[...allowed].sort().join(",")}`;
+      let set = visibleSets.get(key);
+      if (!set) {
+        set = new VisibleSet(store.bots, store.groups, viewer, threadOwner, deps.audiencesFor(viewer), allowed);
+        if (visibleSets.size >= 1_000) visibleSets.clear();
+        visibleSets.set(key, set);
+      }
+      return set;
+    }
     const key = viewer.kind === "all" ? (viewer.email === undefined ? "*" : `admin:${viewer.email.trim().toLowerCase()}`) : `member:${viewer.email?.trim().toLowerCase() ?? ""}`;
     let set = visibleSets.get(key);
     if (!set) {

@@ -444,6 +444,11 @@ export class IsolationStore {
     }));
   }
 
+  listAllRegisteredBotIds(): Set<string> {
+    const rows = this.db.prepare("SELECT bot_id FROM vm_bots").all() as Array<{ bot_id: string }>;
+    return new Set(rows.map((r) => String(r.bot_id)));
+  }
+
   savePreinstalledAccount(account: PreinstalledAccount): void {
     this.db
       .prepare(

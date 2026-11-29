@@ -42,6 +42,7 @@ export const DEFAULT_VM_QUOTA: VmQuota = {
 };
 
 const ROLE_DEFAULT_TOOLS: Record<SharedVmBotRole, string[]> = {
+  lead: ["read_inventory", "read_order", "read_price", "browser_act"],
   purchasing: ["read_inventory", "read_order", "place_order", "approve_po", "browser_act"],
   patrol: ["read_inventory", "read_order", "read_price"],
   followup: ["read_order", "send_followup_notice", "read_shipment"],
@@ -49,6 +50,7 @@ const ROLE_DEFAULT_TOOLS: Record<SharedVmBotRole, string[]> = {
 };
 
 const ROLE_DEFAULT_CONNECTORS: Record<SharedVmBotRole, string[]> = {
+  lead: [],
   purchasing: ["erp", "supplier_portal", "payment_proxy"],
   patrol: ["erp_readonly", "order_readonly"],
   followup: ["erp_readonly", "logistics_api"],

@@ -34,7 +34,7 @@ const pageLanguage = loadPageLanguage();
 
 // The app is its own chunk, so these pages don't parse it. Everywhere else its fetch starts now, alongside the session
 // read, instead of after it. A failed fetch renders as a throw, so PageBoundary offers a reload.
-const PAGES_WITHOUT_THE_APP = new Set(["/home", "/pair", "/desktop-viewer", "/login", "/portal", "/admin"]);
+const PAGES_WITHOUT_THE_APP = new Set(["/home", "/pair", "/desktop-viewer", "/login", "/admin"]);
 const isLoginPath = (pathname: string) => pathname === "/login" || pathname.startsWith("/login/");
 const isPortalPath = (pathname: string) => pathname === "/portal" || pathname.startsWith("/portal/");
 const isAdminPath = (pathname: string) => pathname === "/admin" || pathname.startsWith("/admin/");
@@ -55,8 +55,8 @@ async function chooseRoot(): Promise<React.ReactNode> {
     return <UnifiedLoginPage />;
   }
   if (isPortalPath(location.pathname)) {
-    const { CustomerPortalApp } = await import("./portal/CustomerPortalApp");
-    return <CustomerPortalApp />;
+    window.location.replace("/");
+    return null;
   }
   if (isAdminPath(location.pathname)) {
     const { AdminConsoleApp } = await import("./admin/AdminConsoleApp");
@@ -72,6 +72,19 @@ async function chooseRoot(): Promise<React.ReactNode> {
       return preview ? <BrowserSignInPage credential={signIn} owner={preview.owner} team={preview.team} /> : <PairPage initialCode={null} reason={t("pair.browser.signInFailed")} />;
     }
     return <PairPage initialCode={takePairingCodeFromLocation()} initialEmail={takeInvitedEmailFromLocation()} />;
+  }
+  const portalAuth = await serverFetch("/api/auth/me", { credentials: "include" })
+    .then((res) => (res.ok ? res.json() as Promise<{ authenticated?: boolean; kind?: string; session?: { tenantId?: string } }> : null))
+    .catch(() => null);
+  if (portalAuth?.authenticated && portalAuth.kind === "customer" && portalAuth.session?.tenantId) {
+    forgetEndedSession();
+    if (location.pathname === "/desktop-viewer") {
+      const { DesktopViewer } = await import("./components/DesktopViewer");
+      return <DesktopViewer />;
+    }
+    const { default: App } = await (appPage ?? loadApp());
+    void loadTheme();
+    return <App />;
   }
   const session = await readSessionState();
   if (session.kind === "unauthenticated") {

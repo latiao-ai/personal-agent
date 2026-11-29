@@ -19,7 +19,14 @@ export type RequestAuth =
     /** Set only on the verified companion-token path: the sidecar's id for the phone that authenticated. */
     companionDevice?: string;
   }
-  | { kind: "session"; session: SessionRecord; via: "bearer" | "cookie" | "ticket"; scopes: readonly Scope[] };
+  | {
+    kind: "session";
+    session: SessionRecord;
+    via: "bearer" | "cookie" | "ticket";
+    scopes: readonly Scope[];
+    /** Set when authenticated via unified portal customer session (`omb_portal_session`). */
+    portalTenantId?: string;
+  };
 
 export interface RequestAuthResult {
   auth: RequestAuth | null;
@@ -621,6 +628,17 @@ export interface ResolveOptions {
   restricted?(session: SessionRecord, method: string, path: string, url: URL): string | null;
   /** The sentence a person reads when their session lacks the scope for this request; null keeps the bare refusal. */
   scopeRefusal?(method: string, path: string): string | null;
+  /** Resolves a unified portal customer session (`omb_portal_session` cookie or bearer `cust_...`) before loopback fallback. */
+  portalCustomer?(req: IncomingMessage): {
+    sessionId: string;
+    tenantId: string;
+    openId: string;
+    displayName: string;
+    userId?: string;
+    username?: string;
+    createdAt: number;
+    expiresAt: number;
+  } | null;
 }
 
 const CLI_OWNER_HEADER = "x-openmausbot-cli-owner";
@@ -706,6 +724,33 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     const presented = via === "bearer" ? bearer : via === "cookie" ? cookie : null;
     if (presented && options.sessions.leftTeam(presented)) return deny(401, TEAM_LEFT_REFUSAL);
     return deny(401, "unauthorized: this session has expired or was revoked; pair this device again");
+  }
+
+  // Unified portal customer session (`omb_portal_session`) takes precedence over loopback fallback so tenant isolation holds in dev mode too.
+  if (options.portalCustomer) {
+    const cust = options.portalCustomer(req);
+    if (cust) {
+      if (!isSameOrigin(req)) return deny(403, "forbidden: cross-origin request");
+      const needed = requiredScope(method, path, options.features ?? {});
+      if (needed !== "client") {
+        return deny(403, options.scopeRefusal?.(method, path) ?? `forbidden: this session lacks the ${needed} scope`);
+      }
+      const portalSession: SessionRecord = {
+        id: cust.sessionId,
+        tokenHash: "0".repeat(64),
+        label: cust.displayName || cust.username || cust.openId,
+        scopes: ["client"],
+        createdAt: cust.createdAt,
+        lastSeenAt: Date.now(),
+        expiresAt: cust.expiresAt,
+        ...(cust.userId ? { userId: `portal:${cust.userId}` } : {}),
+      };
+      return {
+        auth: { kind: "session", session: portalSession, via: "cookie", scopes: ["client"], portalTenantId: cust.tenantId },
+        status: 401,
+        error: "",
+      };
+    }
   }
 
   const proxied = isProxied(req);

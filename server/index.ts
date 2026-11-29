@@ -524,6 +524,7 @@ import { allowedScopes, createEmailSignIn, parseAllowList } from "./account-sign
 import { pairingLinkBase, signInMailTarget } from "./pairing-base.ts"; import { lanUrl, listenHost } from "./lan-address.ts"; import { createTailnetShare } from "./tailnet-listener.ts";
 import { ProviderAuthSessions } from "./provider-auth-sessions.ts";
 import {
+  bearerToken,
   clearSessionCookie,
   isLoopbackHost,
   isProxied,
@@ -639,7 +640,7 @@ import { teamAiOwner } from "./host/team-ai-owner.ts"; import { createTeamOwners
 import { createDevsReports } from "./host/devs-reports.ts"; import { createSettingNudges } from "./host/setting-nudges.ts"; import { cloudStorage, createPerfHost } from "./perf/perf-host.ts"; import { launchListening, launchServerPart } from "./perf/launch-probe.ts"; import { footprintOwners } from "./host/bot-footprint-owners.ts"; import { engineOwners } from "./engine-owners.ts"; import { startBotMemoryCapHost } from "./host/bot-memory-cap-host.ts"; import { botMemoryCapReport } from "./bot-memory-cap.ts"; import { createPerfDiagnosticsRoutes } from "./routes/perf-diagnostics.ts"; import { createCachesRoutes } from "./routes/caches.ts"; import { botEnginesLive, createCacheSweepHost, withCacheCounters } from "./cache-sweep/host.ts"; import { bugReportEndpoint, devsReportSender, devsStatusAsker } from "./devs-report-send.ts"; import { captureRecentLog } from "./recent-log.ts"; import { createShareAnswer } from "./host/share-answer.ts";
 import { createCardRequester, linePersonKey } from "./host/thread-person.ts"; import { selfThreadRefusal } from "./host/self-threads.ts"; import { lookedAfterBy } from "./host/looked-after.ts"; import { createActingPeople, HANDED_PEOPLE_FILE, HandedPeople, type HandedRun, keptPrivate, privateHandBack, withPerson } from "./host/acting-person.ts"; import { createTurnCallSignals } from "./host/turn-call-signals.ts";
 import { createThreadRoutes } from "./routes/threads.ts";
-import { createWebhookRoutes } from "./routes/webhooks.ts"; import { createRemoteTeammateRoutes } from "./routes/remote-teammates.ts"; import { RemoteTeammates } from "./remote-teammates.ts"; import { createRemoteHandoff, isRemoteBotId } from "./host/remote-teammate-handoff.ts"; import { createTicketHost } from "./tickets/host.ts"; import { createApprovalHost } from "./approvals/host.ts"; import { createRoutingHost } from "./routing/host.ts"; import { createPatrolHost } from "./patrol/host.ts"; import { createMemorySkillHost } from "./memory-skill/host.ts"; import { createIsolationHost } from "./isolation/host.ts"; import { createPortalHost } from "./portal/host.ts";
+import { createWebhookRoutes } from "./routes/webhooks.ts"; import { createRemoteTeammateRoutes } from "./routes/remote-teammates.ts"; import { RemoteTeammates } from "./remote-teammates.ts"; import { createRemoteHandoff, isRemoteBotId } from "./host/remote-teammate-handoff.ts"; import { createTicketHost } from "./tickets/host.ts"; import { createApprovalHost } from "./approvals/host.ts"; import { createRoutingHost } from "./routing/host.ts"; import { createPatrolHost } from "./patrol/host.ts"; import { createMemorySkillHost } from "./memory-skill/host.ts"; import { createIsolationHost } from "./isolation/host.ts"; import type { IsolationEngine } from "./isolation/engine.ts"; import { createPortalHost } from "./portal/host.ts"; import { assignLegacyBotsToTenantTest, provisionTenantPrimaryBot } from "./portal/tenant-bots.ts"; import { PORTAL_SESSION_COOKIE } from "./routes/portal.ts";
 import { withScopeHint } from "./connector-scope-hint.ts"; import { accountsByApp, withAccountHint } from "./connector-account-hint.ts";
 import { connectorFileDeps, connectorFileScope, prepareConnectorFiles, withMissingFileHint } from "./connector-files.ts";
 import { createConnectorCards } from "./host/connector-cards.ts";
@@ -1127,8 +1128,9 @@ async function answeringCardAs(auth: RequestAuth, threadId: string, requestId: s
   }
 }
 
+let portalIsolation: IsolationEngine | null = null;
 const { viewerFor, threadOwner, visibleTo, forgetVisibility, threadShown, subjectVisible, hiddenRoutineTarget, roomFeedsBot, readableByThreadAudience, settleRoomFloor } = createVisibilityHost({ store: () => store, routines: () => routines,
-  team: Boolean(CLOUD_TEAM), audiencesFor: (viewer) => { const audiences = teamHost.audiencesFor(viewer), person = audiences?.person; return audiences && person ? { ...audiences, routineHome: teamRoutines.home, ownTask: (task) => conversationShares.forViewer(personRooms.taskForPerson(task, person), person, teamHost.personName) } : audiences && { ...audiences, routineHome: teamRoutines.home }; }, threadsReferencing }); if (CLOUD_TEAM) hideOthersSyncFolders(() => store.bots, threadShown); const notificationListed = notificationListedFor(threadShown, CLOUD_TEAM ? (auth, entry) => teamOwners.routing.notificationReaches(teamOwners.viewer(auth), entry) && conversationShares.reaches(entry, auth.kind === "session" ? personKey(auth.session) : null) : undefined, CLOUD_TEAM ? (auth) => (auth.kind === "session" ? personKey(auth.session) : null) : undefined); const botAccess = createBotAccessHost({ visibleFor: (auth) => visibleTo(viewerFor(auth)), store: () => store, routines: () => routines, threadOwner, routineWriter: (id) => cloudRoutineAuthors?.writer(id) }), { levelOf } = botAccess; const accessRequests = createAccessRequests({ team: CLOUD_TEAM, store: () => store, people: () => teamOwners.people?.list() ?? [], profileName: (email) => teamHost.people.profile(personKey({ id: "", email })).name, inbox: () => teamMessages.inbox, visibleTo, levelOf, writeAccess: (bot, access) => writeAccess({ store, publicGroupState, broadcast, audienceChanged }, bot, access), record: (row, by) => appendAdminAction(DATA_DIR, { ...row, actor: { kind: "session", sessionId: "", label: by, email: by } }) });
+  team: Boolean(CLOUD_TEAM), audiencesFor: (viewer) => { const audiences = teamHost.audiencesFor(viewer), person = audiences?.person; return audiences && person ? { ...audiences, routineHome: teamRoutines.home, ownTask: (task) => conversationShares.forViewer(personRooms.taskForPerson(task, person), person, teamHost.personName) } : audiences && { ...audiences, routineHome: teamRoutines.home }; }, threadsReferencing, tenantBotIds: (tenantId) => portalIsolation ? new Set(portalIsolation.store.listBotProfiles(tenantId).map((b) => b.botId)) : new Set() }); if (CLOUD_TEAM) hideOthersSyncFolders(() => store.bots, threadShown); const notificationListed = notificationListedFor(threadShown, CLOUD_TEAM ? (auth, entry) => teamOwners.routing.notificationReaches(teamOwners.viewer(auth), entry) && conversationShares.reaches(entry, auth.kind === "session" ? personKey(auth.session) : null) : undefined, CLOUD_TEAM ? (auth) => (auth.kind === "session" ? personKey(auth.session) : null) : undefined); const botAccess = createBotAccessHost({ visibleFor: (auth) => visibleTo(viewerFor(auth)), store: () => store, routines: () => routines, threadOwner, routineWriter: (id) => cloudRoutineAuthors?.writer(id) }), { levelOf } = botAccess; const accessRequests = createAccessRequests({ team: CLOUD_TEAM, store: () => store, people: () => teamOwners.people?.list() ?? [], profileName: (email) => teamHost.people.profile(personKey({ id: "", email })).name, inbox: () => teamMessages.inbox, visibleTo, levelOf, writeAccess: (bot, access) => writeAccess({ store, publicGroupState, broadcast, audienceChanged }, bot, access), record: (row, by) => appendAdminAction(DATA_DIR, { ...row, actor: { kind: "session", sessionId: "", label: by, email: by } }) });
 
 function recentWorkFilter(threadId: string): { include?: (threadId: string) => boolean; privateThread?: (threadId: string) => boolean } {
   const include = CLOUD_TEAM ? (id: string) => teamHost.readableFrom(threadId)(id) && outsideLineage.mayReach(id, threadId) : CLOUD_HOME ? cloudOwnerOnlyThread : () => true; return { include: (id) => !botApiThread(id) && include(id), ...(CLOUD_TEAM ? { privateThread: (id: string) => teamHost.privateTo(id) !== null } : {}) };
@@ -9350,7 +9352,7 @@ async function undoAppliedChange(res: ServerResponse, threadId: string, requestI
   json(res, 200, { ok: true, undone: true, ...(result.state === "already_undone" ? { alreadyUndone: true } : {}) });
 }
 
-const tickets = createTicketHost(DATA_DIR); const approvals = createApprovalHost(DATA_DIR); const patrol = createPatrolHost(DATA_DIR, { tickets: tickets.engine, approvals: approvals.engine }); const memorySkill = createMemorySkillHost(DATA_DIR); const isolation = createIsolationHost(DATA_DIR, { memorySkill: memorySkill.engine, vault: approvals.engine.vault }); const portal = createPortalHost(DATA_DIR, { tickets: tickets.engine, approvals: approvals.engine, patrol: patrol.engine, memorySkill: memorySkill.engine, isolation: isolation.engine, threadSink: createStoreThreadSink(store) }); relayWiring.attachProxy(portal.llmProxy.engine); registry.forgetSnapshots(); const routing = createRoutingHost(tickets.engine, { smallModel: portal.llmProxy.engine.createJevSmallModel("tenant_default") }); const webhooks = new WebhookManager({
+const tickets = createTicketHost(DATA_DIR); const approvals = createApprovalHost(DATA_DIR); const patrol = createPatrolHost(DATA_DIR, { tickets: tickets.engine, approvals: approvals.engine }); const memorySkill = createMemorySkillHost(DATA_DIR); const isolation = createIsolationHost(DATA_DIR, { memorySkill: memorySkill.engine, vault: approvals.engine.vault }); portalIsolation = isolation.engine; const portal = createPortalHost(DATA_DIR, { tickets: tickets.engine, approvals: approvals.engine, patrol: patrol.engine, memorySkill: memorySkill.engine, isolation: isolation.engine, threadSink: createStoreThreadSink(store), onProvisionTenantBots: ({ tenantId, workDirRoot }) => { provisionTenantPrimaryBot(store, isolation.engine, { tenantId, workDirRoot }); forgetVisibility(); } }); assignLegacyBotsToTenantTest(store, isolation.engine); relayWiring.attachProxy(portal.llmProxy.engine); registry.forgetSnapshots(); const routing = createRoutingHost(tickets.engine, { smallModel: portal.llmProxy.engine.createJevSmallModel("tenant_default") }); const webhooks = new WebhookManager({
   emit: (event) => { broadcast(event); starterRoutineWake?.emitted(event); },
   botState: unattendedDispatchState,
   enqueue: (input) => { tickets.observeWebhook(input); const capped = usageCapGate.refusal(input.botId, input.byPerson === true, threadLanguage(store.bot(input.botId)?.threadId ?? "")); if (capped) throw Object.assign(new Error(capped), { status: 429, code: USAGE_CAP_CODE }); return routines!.enqueueWebhook(input); },
@@ -12535,6 +12537,11 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       features: { sharedComputers: lendingEnabled() },
       loopbackTrust: LOOPBACK.trust,
       cliOwnerToken, trustLocalBrowser: LOOPBACK.localBrowsers, restricted: (session, m, p, u) => linkSessionRefusal(session, m, p) ?? (CLOUD_TEAM ? moveInRefusal(session, m, p, u) : null), scopeRefusal: (m, p) => liveScopeRefusal(cfg, m, p),
+      portalCustomer: (r) => {
+        const bearer = bearerToken(r.headers.authorization);
+        const tok = bearer?.startsWith("cust_") ? bearer : parseCookies(r.headers.cookie).get(PORTAL_SESSION_COOKIE);
+        return portal.engine.authenticateCustomer(tok);
+      },
     });
     // The session term slides on use, so re-issue the cookie on every cookie request; handlers that clear it later overwrite this header.
     if (gate.auth?.kind === "session" && gate.auth.via === "cookie") {
@@ -12555,7 +12562,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     if (!gate.auth) return json(res, gate.status, { error: gate.error });
     if (cloudPower && gate.auth.kind === "session") cloudPower.request(path, req.headers, res); // someone using a Cloud home keeps it awake
     const auth = gate.auth;
-    if (HOSTED_WORKSPACE && auth.kind === "session") {
+    if (HOSTED_WORKSPACE && auth.kind === "session" && !auth.portalTenantId) {
       const failure = workspaceAccess
         ? await workspaceAccess.authorize(req, auth)
         : { status: 503, error: "Workspace sign-in is unavailable." };
@@ -12563,7 +12570,22 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
     }
     // A member reaches a restricted bot, its threads, rooms, routines and files exactly as an id that does not exist.
     const viewer = viewerFor(auth), visible = visibleTo(viewer);
+    if (auth.kind === "session" && auth.portalTenantId) {
+      const requestedTenant = url.searchParams.get("tenantId") ?? url.searchParams.get("requestedTenantId");
+      if (requestedTenant && requestedTenant !== auth.portalTenantId) {
+        return json(res, 403, { error: "cross_tenant_forbidden", message: "无权查看其他租户数据" });
+      }
+    }
     const subject = visible.everything ? null : pathSubject(path);
+    if (auth.kind === "session" && auth.portalTenantId && subject && !subjectVisible(subject, visible)) {
+      const existsElsewhere =
+        (subject.kind === "bot" && Boolean(store.bot(subject.id))) ||
+        (subject.kind === "thread" && Boolean(threadOwner(subject.id))) ||
+        (subject.kind === "group" && Boolean(store.group(subject.id)));
+      if (existsElsewhere) {
+        return json(res, 403, { error: "cross_tenant_forbidden", message: "无权访问其他租户的 Bot 或会话" });
+      }
+    }
     const hidden = subject && !subjectVisible(subject, visible) ? notFoundFor(subject) : hiddenThreadRefusal(req, path, url.searchParams, visible, (botId) => store.bot(botId)?.threadId);
     if (hidden) return json(res, 404, { error: hidden }); const refused = botAccess.accessRefusal(req, auth, method, path, visible); if (refused) return json(res, 403, refused);
     // Every bot a member is sent (on a Team Cloud an admin's too) comes narrowed to what they may see once the request is done (memberBot).
@@ -12607,7 +12629,7 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
       );
     }
     if (method === "POST" && path === "/api/auth/stream-ticket") {
-      if (auth.kind === "loopback") return json(res, 200, { ticket: null, reason: "loopback needs no ticket" });
+      if (auth.kind === "loopback" || auth.portalTenantId) return json(res, 200, { ticket: null, reason: "loopback needs no ticket" });
       return json(res, 200, sessions.issueStreamTicket(auth.session.id));
     }
     if (method === "POST" && path === "/api/auth/logout") {
@@ -14492,6 +14514,11 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
 
     if (method === "GET" && path === "/api/events") {
       const pushKey = phoneKey(auth);
+      const portalEventToken = auth.kind === "session" && auth.portalTenantId
+        ? (bearerToken(req.headers.authorization)?.startsWith("cust_")
+            ? bearerToken(req.headers.authorization)
+            : parseCookies(req.headers.cookie).get(PORTAL_SESSION_COOKIE))
+        : undefined;
       const client: SseClient = {
         res, ...streamView(auth, viewer), ...(pushKey ? { pushKey } : {}),
         screens: url.searchParams.get("screens") !== "off", threadFrames: url.searchParams.get("frames") === "thread", appWindow: url.searchParams.get("window") === "1",
@@ -14499,11 +14526,11 @@ const handleRequest = async (req: IncomingMessage, res: ServerResponse) => {
         // A comment frame keeps intermediaries from idling the connection; a data frame resets EventSource's own liveness watchdog. Heartbeats carry no id.
         close: openSseHeartbeat(res, {
           everyMs: SSE_HEARTBEAT_MS,
-          live: () => !client.sessionId || sessions.isLive(client.sessionId),
+          live: () => (portalEventToken ? portal.engine.authenticateCustomer(portalEventToken) !== null : !client.sessionId || sessions.isLive(client.sessionId)),
           onClose: () => sseClients.delete(client),
         }),
       };
-      if (auth.kind === "session") client.sessionId = auth.session.id;
+      if (auth.kind === "session" && !auth.portalTenantId) client.sessionId = auth.session.id;
       res.writeHead(200, {
         "content-type": "text/event-stream",
         "cache-control": "no-cache",

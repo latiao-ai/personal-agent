@@ -44,7 +44,7 @@ export interface WarmPoolVmRecord {
   claimedByTenantId: string | null;
 }
 
-export type SharedVmBotRole = "purchasing" | "patrol" | "followup" | "custom";
+export type SharedVmBotRole = "lead" | "purchasing" | "patrol" | "followup" | "custom";
 
 /** Per-bot permission profile inside a user's shared microVM. */
 export interface VmBotProfile {

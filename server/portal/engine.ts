@@ -71,6 +71,7 @@ export interface PortalEngineOptions {
   now?: () => number;
   qrBaseUrl?: string;
   bootstrapAdmin?: { username: string; password: string; displayName?: string };
+  onProvisionTenantBots?: (input: { tenantId: string; username: string; displayName: string; workDirRoot: string }) => void;
 }
 
 /**
@@ -141,6 +142,7 @@ export class PortalEngine {
           }
         }
       },
+      onProvisionTenantBots: options.onProvisionTenantBots,
       throwError: (s, c, m) => {
         throw new PortalError(s, c, m);
       },
