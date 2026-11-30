@@ -40,10 +40,7 @@ import { useModalDialog } from "@/hooks/use-modal-dialog";
 import type { CalendarCall, CalendarCallAttachment, CalendarCallInput } from "@/lib/calendar-calls";
 import { isDone } from "@/lib/automations";
 import { cn } from "@/lib/cn";
-import {
-  imageAttachmentFromFile,
-  type Attachment,
-} from "@/lib/composer-attachments";
+import { imageAttachmentFromFile, type Attachment } from "@/lib/composer-attachments";
 import {
   addDays,
   atLocalTime,

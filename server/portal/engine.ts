@@ -927,9 +927,7 @@ export class PortalEngine {
     return this.adminOps.offboardTenant(actor, tenantId, confirm);
   }
 
-  directMutateCoreSkillForbidden(actor: AdminSession, tenantId: string, skillId: string): never {
-    return this.adminOps.directMutateCoreSkillForbidden(actor, tenantId, skillId);
-  }
+  directMutateCoreSkillForbidden(actor: AdminSession, tenantId: string, skillId: string): never { return this.adminOps.directMutateCoreSkillForbidden(actor, tenantId, skillId); }
 
   requestCoreSkillHashChange(
     actor: AdminSession,
@@ -951,17 +949,11 @@ export class PortalEngine {
     return this.adminOps.approveCoreSkillHashChange(actor, requestId, confirm);
   }
 
-  listCoreSkillChangeRequests(tenantId?: string): CoreSkillHashChangeRequest[] {
-    return this.store.listCoreSkillChangeRequests(tenantId);
-  }
+  listCoreSkillChangeRequests(tenantId?: string): CoreSkillHashChangeRequest[] { return this.store.listCoreSkillChangeRequests(tenantId); }
 
-  listAllAudit(tenantId?: string, limit = 200): PortalAuditEntry[] {
-    return this.store.listAudit(tenantId, limit);
-  }
+  listAllAudit(tenantId?: string, limit = 200): PortalAuditEntry[] { return this.store.listAudit(tenantId, limit); }
 
-  listAllApprovals(tenantId?: string, limit = 200): PortalApprovalView[] {
-    return this.adminOps.listAllApprovals(tenantId, limit);
-  }
+  listAllApprovals(tenantId?: string, limit = 200): PortalApprovalView[] { return this.adminOps.listAllApprovals(tenantId, limit); }
 
   // ===========================================================================
   // 8. Unified Login, Admin-Managed Users, Identity & Channel Bindings

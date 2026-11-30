@@ -337,19 +337,8 @@ const appConfigSchema = z.object({
     .optional(),
   /** Composio project key; `userId`/`sessionId` reuse one Composio Session. */
   composio: z.object({
-    apiKey: optionalText,
-    userId: optionalText,
-    sessionId: optionalText,
-    workspaceName: optionalText,
-    webhookUrl: optionalText,
-    webhookEvents: z.array(z.string()).optional(),
-    whiteLabel: z.object({
-      enabled: z.boolean().optional(),
-      brandName: optionalText,
-      logoUrl: optionalText,
-      customDomain: optionalText,
-    }).optional(),
-    ipWhitelist: z.array(z.string()).optional(),
+    apiKey: optionalText, userId: optionalText, sessionId: optionalText, workspaceName: optionalText, webhookUrl: optionalText, webhookEvents: z.array(z.string()).optional(), ipWhitelist: z.array(z.string()).optional(),
+    whiteLabel: z.object({ enabled: z.boolean().optional(), brandName: optionalText, logoUrl: optionalText, customDomain: optionalText }).optional(),
   }).optional(),
   box: z.object({ token: optionalText }).optional(),
   vps: vpsConfigSchema.optional(),
@@ -458,19 +447,8 @@ export interface AppConfig extends HelperConfig {
   billing?: { currency?: string; prices?: Record<string, { inputPerMillion: number; outputPerMillion: number; cachedInputPerMillion?: number }> };
   openaiCompat?: { key?: string; url?: string; model?: string; provider?: string };
   composio?: {
-    apiKey?: string;
-    userId?: string;
-    sessionId?: string;
-    workspaceName?: string;
-    webhookUrl?: string;
-    webhookEvents?: string[];
-    whiteLabel?: {
-      enabled?: boolean;
-      brandName?: string;
-      logoUrl?: string;
-      customDomain?: string;
-    };
-    ipWhitelist?: string[];
+    apiKey?: string; userId?: string; sessionId?: string; workspaceName?: string; webhookUrl?: string; webhookEvents?: string[]; ipWhitelist?: string[];
+    whiteLabel?: { enabled?: boolean; brandName?: string; logoUrl?: string; customDomain?: string };
   };
   /** Boat token (ascii.dev renamed Box to Boat); config key "box", env BOX_TOKEN. */
   box?: { token?: string };
