@@ -235,7 +235,7 @@ export class PortalUnifiedOps {
       const vm = existingVm ?? this.deps.isolation.provisionTenant({
         tenantId,
         openIds: [`user:${username}`],
-      });
+      }).vm;
       this.deps.registerTenantMember({
         tenantId,
         openId: `user:${username}`,
@@ -495,7 +495,7 @@ export class PortalUnifiedOps {
       this.deps.isolation.provisionTenant({
         tenantId,
         openIds: [`user:${username}`],
-      });
+      }).vm;
     this.deps.registerTenantMember({
       tenantId,
       openId: `user:${username}`,
@@ -744,6 +744,67 @@ export class PortalUnifiedOps {
 
     this.deps.onBindingsChanged();
     return updated;
+  }
+
+  rebindChannelBinding(session: CustomerSession, bindingId: string, botId: string): ChannelBinding {
+    const nextBotId = botId.trim();
+    if (!nextBotId) {
+      this.deps.throwError(400, "invalid_bot_id", "请选择要绑定的 Bot");
+    }
+    const existing = this.deps.store.getChannelBinding(bindingId);
+    if (!existing) {
+      this.deps.throwError(404, "binding_not_found", "绑定记录不存在");
+    }
+    if (existing.tenantId !== session.tenantId) {
+      this.deps.throwError(403, "cross_tenant_forbidden", "无权操作其他租户的频道绑定");
+    }
+    if (existing.status !== "active") {
+      this.deps.throwError(409, "binding_disabled", "该绑定已停用，无法切换 Bot");
+    }
+    const now = this.deps.now();
+    this.deps.store.updateChannelBindingBot(bindingId, nextBotId, now);
+    const updated: ChannelBinding = { ...existing, botId: nextBotId, updatedAt: now };
+
+    this.deps.recordAudit({
+      tenantId: session.tenantId,
+      actorId: session.username ?? session.openId,
+      actorRole: session.role,
+      channel: "web",
+      action: "channel_binding_rebound",
+      targetType: "channel_binding",
+      targetId: bindingId,
+      before: { botId: existing.botId },
+      after: { botId: nextBotId },
+      reason: "客户在门户切换消息平台绑定的 Bot",
+    });
+
+    this.deps.onBindingsChanged();
+    return updated;
+  }
+
+  deleteChannelBinding(session: CustomerSession, bindingId: string): { deleted: true; id: string } {
+    const existing = this.deps.store.getChannelBinding(bindingId);
+    if (!existing) {
+      this.deps.throwError(404, "binding_not_found", "绑定记录不存在");
+    }
+    if (existing.tenantId !== session.tenantId) {
+      this.deps.throwError(403, "cross_tenant_forbidden", "无权操作其他租户的频道绑定");
+    }
+    this.deps.store.deleteChannelBinding(bindingId);
+    this.deps.recordAudit({
+      tenantId: session.tenantId,
+      actorId: session.username ?? session.openId,
+      actorRole: session.role,
+      channel: "web",
+      action: "channel_binding_deleted",
+      targetType: "channel_binding",
+      targetId: bindingId,
+      before: { botId: existing.botId, platform: existing.platform, status: existing.status },
+      after: null,
+      reason: "客户在门户删除消息平台绑定记录",
+    });
+    this.deps.onBindingsChanged();
+    return { deleted: true, id: bindingId };
   }
 
   // ===========================================================================

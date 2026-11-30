@@ -299,6 +299,9 @@ export function AdminLlmSection({ providers, tenantIds = [], onRefresh, onNotify
                   <div className="flex flex-wrap gap-2">
                     <input
                       type="password"
+                      autoComplete="new-password"
+                      data-lpignore="true"
+                      data-1p-ignore=""
                       value={rotateKeyValue}
                       onChange={(e) => setRotateKeyValue(e.target.value)}
                       placeholder="输入新 API Key"
@@ -364,6 +367,9 @@ export function AdminLlmSection({ providers, tenantIds = [], onRefresh, onNotify
             <span>API Key</span>
             <input
               type="password"
+              autoComplete="new-password"
+              data-lpignore="true"
+              data-1p-ignore=""
               value={apiKey}
               onChange={(e) => setApiKey(e.target.value)}
               placeholder={keyPlaceholder}

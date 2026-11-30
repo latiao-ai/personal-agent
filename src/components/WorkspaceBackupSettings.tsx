@@ -280,7 +280,7 @@ export function WorkspaceBackupSettings({ layout = BOTH_ROWS }: { layout?: (rows
           </SettingsField>
           {!preview && (
             <SettingsField label={t("backup.importPassword")}>
-              <input type="password" autoComplete="off" maxLength={1024} required disabled={disabled || !file} value={importPassword} onChange={(event) => setImportPassword(event.target.value)} className={SETTINGS_INPUT} />
+              <input type="password" autoComplete="new-password" data-lpignore="true" data-1p-ignore="" maxLength={1024} required disabled={disabled || !file} value={importPassword} onChange={(event) => setImportPassword(event.target.value)} className={SETTINGS_INPUT} />
             </SettingsField>
           )}
           {!preview && error && <p role="alert" className="break-words text-[12px] leading-4 text-danger">{error}</p>}

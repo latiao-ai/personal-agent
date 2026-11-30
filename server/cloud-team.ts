@@ -75,3 +75,9 @@ export function personalMoveRefusal(team: Pick<CloudTeam, "name">): UserError {
 export function memberLoginRefusal(team: Pick<CloudTeam, "name">): UserError {
   return userError("serverError.team.memberLogin", { team: team.name });
 }
+
+/** The member a team session was opened for, and when the Admin last vouched for them; null for any other session. */
+export function sessionMember(session: { membershipAuthority?: string; email?: string; teamRole?: TeamRole; createdAt: number; memberCheckedAt?: number }): { member: TeamMember; checkedAt: number } | null {
+  if (session.membershipAuthority !== "team" || !session.email || !session.teamRole) return null;
+  return { member: { email: session.email, role: session.teamRole }, checkedAt: session.memberCheckedAt ?? session.createdAt };
+}

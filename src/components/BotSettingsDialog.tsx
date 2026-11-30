@@ -3,6 +3,7 @@ import { ChevronDown, Search, X } from "lucide-react";
 
 import { type Bot, type BotSettingsSection } from "@/state/store";
 import { cn } from "@/lib/cn";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 import { useCaptionChrome } from "./DesktopCapabilities";
 import { BOT_SECTIONS, appSearchPhase, searchEmptyText, sectionLabel, sectionMatches } from "./bot-settings/sections";
 import { useBotApps } from "./bot-settings/useBotApps";
@@ -18,10 +19,9 @@ import { RoutinesSection } from "./bot-settings/RoutinesSection";
 import { AccessSection } from "./bot-settings/AccessSection";
 import { ModelSection } from "./bot-settings/ModelSection";
 import { PermissionsSection } from "./bot-settings/PermissionsSection";
-import { VoiceSection } from "./bot-settings/VoiceSection";
 import { HistorySection } from "./bot-settings/HistorySection";
 import { UsageSection } from "./bot-settings/UsageSection";
-import { VisibilitySection } from "./bot-settings/VisibilitySection";
+import { useChoosesVisibility, VisibilitySection } from "./bot-settings/VisibilitySection";
 import { t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { BotPanel } from "./bot-panel/PanelShell";
@@ -29,8 +29,7 @@ import { LibraryTab } from "./bot-panel/LibraryTab";
 import type { SimplePageId } from "./bot-panel/page-registry";
 import { BOT_PANEL_ID, sidePanelCls, useSidePanelLeave } from "./bot-panel/side-panel";
 import { HistoryRollbackDialog, useBotHistory, useBotOverview } from "./bot-settings/useBotOverview";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
-import { ShareBotButton, useTeamName } from "./bot-access/ShareBotButton";
+import { ShareBotButton } from "./bot-access/ShareBotButton";
 import { sameFields, useStoreDispatch, useStoreSelector } from "@/state/store-select";
 
 /** Where the Library's memory, skills and folder rows lead in Advanced settings. */
@@ -53,17 +52,24 @@ export function BotSettingsDialog({ bot, overlay = false }: {
   useSidePanelLeave(dialogRef);
   const { dragProps } = useCaptionChrome();
   const [query, setQuery] = useState("");
+  const searchGuard = useSearchInputGuard({
+    onKeyDown: (e) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      if (query) setQuery("");
+      else dispatch({ type: "toggleSettings", open: false });
+    },
+  });
   const collapsed = !state.botSettingsExpandAccordion;
   const q = query.trim().toLowerCase();
   const advanced = useAdvancedMode();
   const simpleView = !advanced;
   const linkedSection = !collapsed && !state.botSettingsExpandRemembered ? section : null;
   const slackUrl = useSlackManagementUrl(bot.id);
-  const ownerOrAdmin = useOwnerOrAdmin();
-  const teamName = useTeamName();
+  const choosesVisibility = useChoosesVisibility();
   const sections = BOT_SECTIONS
     .filter((entry) => entry.id !== "slack" || slackUrl !== null)
-    .filter((entry) => entry.id !== "visibility" || (!window.ogb && ownerOrAdmin === true && !teamName));
+    .filter((entry) => entry.id !== "visibility" || choosesVisibility);
   // Connected apps load only once the person searches; their names find the Access section.
   const searchApps = useBotApps(bot, q !== "");
   const appNames = searchApps.apps.flatMap((app) => [app.label, app.slug]);
@@ -150,8 +156,6 @@ export function BotSettingsDialog({ bot, overlay = false }: {
         return <ModelSection bot={bot} />;
       case "permissions":
         return <PermissionsSection bot={bot} derived={derived} />;
-      case "voice":
-        return <VoiceSection bot={bot} derived={derived} />;
       case "visibility":
         return <VisibilitySection bot={bot} />;
       case "history":
@@ -211,16 +215,12 @@ export function BotSettingsDialog({ bot, overlay = false }: {
         <div className="mx-4 mb-2 flex shrink-0 items-center gap-2 rounded-lg border border-transparent bg-control/70 px-2.5 py-2 focus-within:border-focus">
           <Search size={14} className="shrink-0 text-ink-secondary" />
           <input
+            {...searchGuard}
+            name="bot-settings-filter"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
               dispatch({ type: "toggleSettings", open: true });
-            }}
-            onKeyDown={(e) => {
-              if (e.key !== "Escape") return;
-              e.stopPropagation();
-              if (query) setQuery("");
-              else dispatch({ type: "toggleSettings", open: false });
             }}
             placeholder={t("botSettings.search")}
             aria-label={t("botSettings.searchAria")}

@@ -8,7 +8,6 @@ import { companionBridge } from "./companion-bridge";
 import type { CompanionState } from "./companion-types";
 import { withBots } from "./device-bots";
 import { buildDevices, type Device, type DeviceSources, type LentDevice, type SignedInDevice } from "./devices";
-import type { PublicPhone } from "./phones";
 import { isOwnerOrAdmin } from "./session";
 import { readSharedSessionState } from "./shared-session";
 
@@ -36,7 +35,6 @@ export function useDevices({ here, client, name, kind }: { here: boolean; client
   const [statuses, setStatuses] = useState<ServerStatus[]>([]);
   const [lending, setLending] = useState<DeviceSources["lending"]>(null);
   const [companion, setCompanion] = useState<CompanionState | null>(null);
-  const [phoneApps, setPhoneApps] = useState<PublicPhone[] | null>(null);
   const [sessions, setSessions] = useState<DeviceSources["sessions"]>(null);
   const [lent, setLent] = useState<LentDevice[] | null>(null);
   const [botRows, setBotRows] = useState<BotComputerRow[] | null>(null);
@@ -54,8 +52,6 @@ export function useDevices({ here, client, name, kind }: { here: boolean; client
       environments?.status?.().then((next) => { if (alive.current) setStatuses(next); }),
       (here ? window.ogb?.computerSharing?.servers?.() : undefined)?.then((next) => { if (alive.current) setLending(next); }),
       bridge?.state().then((next) => { if (alive.current) setCompanion(next); }),
-      // Phone apps and signed-in devices are admin routes: anyone else is never asked for them (a refusal every few seconds).
-      admin ? api<{ phones?: PublicPhone[] }>("/api/phones", { background: true }).then((body) => { if (alive.current) setPhoneApps(body.phones ?? []); }) : undefined,
       admin ? api<{ sessions?: SignedInDevice[]; current?: string | null }>("/api/auth/sessions", { background: true })
         .then((body) => { if (alive.current) setSessions({ sessions: Array.isArray(body.sessions) ? body.sessions : [], current: typeof body.current === "string" ? body.current : null }); }) : undefined,
       // Which computer each bot works on: an admin route too, read in the background so a sleeping Cloud stays asleep.
@@ -84,8 +80,8 @@ export function useDevices({ here, client, name, kind }: { here: boolean; client
 
   const devices = useMemo(() => withBots(buildDevices({
     here: { name, kind, version: desktopAppVersion(), desktop: typeof window !== "undefined" && Boolean(window.ogb) },
-    places, statuses, lending, companion, phoneApps, sessions, lent, vps,
-  }), botRows, kind, (botId) => bots.find((bot) => bot.id === botId)?.name ?? null), [name, kind, places, statuses, lending, companion, phoneApps, sessions, lent, vps, botRows, bots]);
+    places, statuses, lending, companion, sessions, lent, vps,
+  }), botRows, kind, (botId) => bots.find((bot) => bot.id === botId)?.name ?? null), [name, kind, places, statuses, lending, companion, sessions, lent, vps, botRows, bots]);
 
   return { devices, companion, loaded: answered, refresh: () => void read() };
 }

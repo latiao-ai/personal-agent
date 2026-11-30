@@ -12,7 +12,6 @@ vi.mock("@/state/store", async (original) => ({ ...await original<typeof import(
 vi.mock("@/state/store-ref", () => ({ useOptionalStoreRef: () => ({ dispatch: (action: unknown) => fixture.dispatched.push(action), state: () => fixture.state }) }));
 
 const { closeFilePreview } = await import("@/lib/file-preview");
-const { openAppPreview, closeAppPreview } = await import("@/lib/app-preview");
 const { AttachedFileChip } = await import("./AttachmentPreview");
 const { FilePreviewPanel } = await import("./FilePreviewPanel");
 const { ChatMarkdown } = await import("./ChatMarkdown");
@@ -33,7 +32,7 @@ beforeEach(() => {
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => {
-  await act(async () => { closeFilePreview(); closeAppPreview(); root.unmount(); });
+  await act(async () => { closeFilePreview(); root.unmount(); });
   host.remove();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(window, "ogb");
@@ -117,15 +116,6 @@ describe("a file opened from the chat on a wide window", () => {
     await act(async () => show.click());
     expect(JSON.parse(String(fetch.mock.calls[0]![1]!.body))).toEqual({ path: "/workspace/finance/Q3%20report.md" });
     expect(revealInFolder).toHaveBeenCalledWith("/workspace/finance/Q3 report.md");
-  });
-
-  it("gives way to another panel on that side", async () => {
-    await render();
-    await openFile();
-    await act(async () => openAppPreview({ url: "https://bright-bakery.netlify.app/", title: "Bright Bakery" }));
-    expect(pane()).toBeNull();
-    await act(async () => closeAppPreview());
-    expect(pane()).toBeNull();
   });
 });
 

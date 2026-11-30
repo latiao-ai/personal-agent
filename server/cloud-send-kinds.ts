@@ -278,7 +278,6 @@ function applyBotFields(deps: MoveKindsDeps, id: string, raw: unknown, source: A
   set("sidebarHidden", fields.sidebarHidden ?? undefined);
   set("welcomed", fields.welcomed ?? undefined);
   set("managedSections", fields.managedSections ? [...new Set(fields.managedSections.filter(Boolean))] : undefined);
-  set("fallback", fields.fallback ? fields.fallback.filter((entry) => deps.instanceExists(entry.instanceId)) : undefined);
   if (fields.projects) {
     const arriving = new Set(fields.projects.map((project) => project.id));
     set("projects", [...fields.projects.map((project) => pick(project, ["id", "name", "emoji"]) as { id: string; name: string; emoji?: string }),

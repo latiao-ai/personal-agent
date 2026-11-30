@@ -80,7 +80,7 @@ function EndpointForm({ instance, engine, onDone }: { instance?: InstanceInfo; e
       </label>
       <label className="flex flex-col gap-1 text-[12px] font-medium text-ink">
         {t("claudeEndpoints.token")}
-        <input {...field("token")} type="password" maxLength={4096} autoComplete="off" aria-label={t("claudeEndpoints.token")} className={cn(INPUT, "font-mono")}
+        <input {...field("token")} type="password" maxLength={4096} autoComplete="new-password" data-lpignore="true" data-1p-ignore="" aria-label={t("claudeEndpoints.token")} className={cn(INPUT, "font-mono")}
           placeholder={instance ? t("claudeEndpoints.tokenKeep") : ""} />
       </label>
       <label className="flex flex-col gap-1 text-[12px] font-medium text-ink">
@@ -105,7 +105,6 @@ function EndpointRow({ instance, onEdit }: { instance: InstanceInfo; onEdit: () 
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const usedBy = useStoreSelector((s) => s.bots.filter((bot) => bot.modelSelection.instanceId === instance.instanceId
-    || bot.fallback?.some((candidate) => candidate.instanceId === instance.instanceId)
     || bot.tasks?.some((task) => task.modelSelection?.instanceId === instance.instanceId)).length);
   const endpoint = instance.claudeEndpoint ?? instance.codexEndpoint;
   const remove = async () => {

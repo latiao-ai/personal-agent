@@ -7,6 +7,7 @@ import { ArrowRightLeft, Check, Cloud, Loader2, X } from "lucide-react";
 import type { BotMoveState, BotMoveView } from "../../electron/cloud-send.mjs";
 import { botMoveLine, filterBots, ipcErrorText, CHOOSER_PAGE, MY_CLOUD_TEAM } from "@/lib/cloud-send";
 import { t } from "@/lib/i18n";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 import type { Bot } from "@/state/store";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { NotNowButton, PRIMARY_BUTTON } from "./NoticeCard";
@@ -54,6 +55,7 @@ export function MoveChooser({ onClose }: { onClose: () => void }) {
     void work().then(onClose, (cause: unknown) => setError(ipcErrorText(cause) ?? t("cloudSend.choose.failed"))).finally(() => setBusy(false));
   };
   const page = bridge();
+  const searchGuard = useSearchInputGuard();
   return createPortal(<div className="ui-scrim fixed inset-0 z-[80] flex items-center justify-center p-4">
     <div ref={root} role="dialog" aria-modal="true" aria-labelledby="move-chooser-title" data-move-chooser=""
       className="ui-modal relative flex max-h-[min(640px,calc(100dvh-32px))] w-[min(440px,calc(100vw-32px))] flex-col border-0 p-5 text-ink">
@@ -62,7 +64,7 @@ export function MoveChooser({ onClose }: { onClose: () => void }) {
       <button type="button" disabled={busy} data-move-everything="" className={`${PRIMARY_BUTTON} mt-4 w-full justify-center`}
         onClick={() => go(page?.moveEverything)}>{t("cloudSend.choose.everything")}</button>
       <div className="mt-4 flex items-center gap-2">
-        <input type="search" value={query} placeholder={t("cloudSend.choose.search")} aria-label={t("cloudSend.choose.search")} data-move-search=""
+        <input {...searchGuard} name="move-cloud-filter" value={query} placeholder={t("cloudSend.choose.search")} aria-label={t("cloudSend.choose.search")} data-move-search=""
           onChange={(event) => { setQuery(event.target.value); setShown(CHOOSER_PAGE); }} className="min-w-0 flex-1 rounded-lg border border-hairline/50 bg-inset px-3 py-2 text-[13px] text-ink placeholder:text-ink-secondary focus:border-accent focus:outline-none disabled:opacity-50" />
         <button type="button" data-move-select-all="" disabled={!found.length} onClick={toggleFound} className="ui-button whitespace-nowrap px-2.5 py-1.5 text-[13px]">
           {t(allFound ? "cloudSend.choose.clear" : "cloudSend.choose.selectAll")}

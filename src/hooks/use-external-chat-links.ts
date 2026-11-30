@@ -16,7 +16,6 @@ export function useExternalChatLinks(state: AppState, dispatch: (action: Action)
     if (!link || !state.hydrated) return;
     setLink(null);
     if (state.appSettingsOpen) dispatch({ type: "toggleAppSettings", open: false });
-    if (state.shortcutsOpen) dispatch({ type: "toggleShortcuts", open: false });
     openChatLink(dispatch, link, state, showThreads);
   }, [link, state, showThreads, dispatch]);
 }

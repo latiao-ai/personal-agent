@@ -32,7 +32,6 @@ export type BotPatch = Partial<
     | "autoApprove"
     | "approvalMode"
     | "outbound"
-    | "fallback"
     | "speakReplies"
     | "replyStyle"
     | "memoryEnabled"

@@ -4,6 +4,7 @@ import { BotAvatar } from "@/components/Avatar";
 import type { BotApartFromTurns } from "@/state/apart-from-turns";
 import { MiniMonth } from "./MiniMonth";
 import { t } from "@/lib/i18n";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 
 export const BOT_CALENDAR_DRAG_TYPE = "application/x-openmaus-bot";
 
@@ -17,6 +18,7 @@ export interface CalendarSidebarProps {
 
 export const CalendarSidebar = memo(function CalendarSidebar({ bots, anchor, onSelectDate }: CalendarSidebarProps) {
   const [query, setQuery] = useState("");
+  const searchGuard = useSearchInputGuard();
   const filteredBots = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase();
     if (!normalized) return bots;
@@ -59,9 +61,10 @@ export const CalendarSidebar = memo(function CalendarSidebar({ bots, anchor, onS
             aria-hidden="true"
           />
           <input
+            {...searchGuard}
+            name="calendar-bots-filter"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            type="search"
             placeholder={t("routines.sidebar.searchBots")}
             className="h-8 w-full rounded-lg border border-hairline/45 bg-control/55 pl-8 pr-2.5 text-[12px] text-ink outline-none placeholder:text-ink-tertiary focus:border-accent/60 focus:bg-control"
           />

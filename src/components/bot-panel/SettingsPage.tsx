@@ -1,21 +1,16 @@
 import { useState } from "react";
-import { AppWindow, AudioLines, Bell, ChevronRight, ExternalLink, Eye, FileText, MessageSquareText, ShieldCheck, Slack, Tag } from "lucide-react";
+import { AppWindow, ChevronRight, ExternalLink, Eye, FileText, MessageSquareText, ShieldCheck, Slack, Tag } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { simpleApprovalName } from "@/lib/approval-mode-options";
 import { t } from "@/lib/i18n";
 import { mcpServersForBot, useMcpServers } from "@/lib/mcp-servers";
-import { CALL_MODES, callModeHint, effectiveCallMode, setCallMode, useCallMode, type CallMode } from "@/lib/call-mode";
-import { callCapabilityHelp } from "@/lib/call-capability";
-import { listensHere, missingListenKey, speechBridge } from "@/lib/speech";
-import { requestNotificationPermission } from "@/lib/notify";
 import { firstSentence } from "@/lib/soul";
 import { currentTaskBot, type Bot } from "@/state/store";
 import type { ApprovalMode } from "../../../shared/approval-mode";
 import { BOT_PROFILE_LIMITS } from "../../../shared/bot-profile";
 import { REPLY_STYLES, type ReplyStyle } from "../../../shared/reply-style";
 import { ApprovalChip } from "../ComposerPlusMenu";
-import { useDesktopCapabilities } from "../DesktopCapabilities";
 import { DefaultBotHideRow } from "../DefaultBotControls";
 import { SoulField } from "../SoulField";
 import { BotApiCard } from "../bot-settings/BotApiCard";
@@ -27,12 +22,11 @@ import { useSlackManagementUrl } from "../bot-settings/useSlackManagement";
 import type { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import { useThreadApproval } from "../thread-approval";
 import { AdvancedSettingsRow } from "./AdvancedSettingsRow";
-import { BackupAis } from "./BackupAis";
 import { HeavyBotRow } from "./HeavyBotRow";
 import { SoulChanges } from "./SoulChanges";
 import type { SimplePageId } from "./page-registry";
-import { buttonCls, Card, ColRow, NavRow, RowIcon, rowCls, RowText, Segmented, SwitchRow, TrashButton, type SegmentOption } from "./rows";
-import { sameFields, useStoreActions, useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { buttonCls, Card, ColRow, NavRow, RowIcon, rowCls, RowText, Segmented, TrashButton, type SegmentOption } from "./rows";
+import { useStoreActions, useStoreDispatch } from "@/state/store-select";
 
 type Derived = ReturnType<typeof useBotSettingsDerived>;
 
@@ -43,12 +37,10 @@ export function SettingsPage({ bot, derived, onOpen, editingInstructions = false
   editingInstructions?: boolean;
   onEditInstructions?: (open: boolean) => void;
 }) {
-  const state = useStoreSelector((s) => ({ config: s.config }), sameFields), dispatch = useStoreDispatch(), { flushBotPatches } = useStoreActions();
-  const { capabilities, ready } = useDesktopCapabilities();
+  const dispatch = useStoreDispatch(), { flushBotPatches } = useStoreActions();
   const apps = useBotApps(bot);
   const { servers: allServers } = useMcpServers();
   const approval = useThreadApproval(currentTaskBot(bot));
-  const storedCallMode = useCallMode();
   const slackUrl = useSlackManagementUrl(bot.id);
   const choosesVisibility = useChoosesVisibility();
   const [jobDraft, setJobDraft] = useState<string | null>(null);
@@ -74,27 +66,11 @@ export function SettingsPage({ bot, derived, onOpen, editingInstructions = false
     dispatch({ type: "updateBot", botId: bot.id, patch: { approvalMode: mode, applyToAllThreads: true } });
   };
 
-  // As the call button: where this device cannot listen in turns, a call is always Live.
-  const turnsHere = !ready || listensHere(capabilities, state.config);
-  const callMode = effectiveCallMode(storedCallMode, { turnsHere, canLive: true });
-  const turnsHelp = turnsHere ? null : callCapabilityHelp(capabilities, Boolean(speechBridge(state.config)?.speechStart), missingListenKey(capabilities, state.config));
-  const callOptions: SegmentOption<CallMode>[] = CALL_MODES.map((entry) => ({
-    value: entry.id,
-    label: t(entry.label),
-    disabled: entry.id === "turns" && turnsHelp !== null,
-    tooltip: entry.id === "turns" && turnsHelp ? `${turnsHelp.label}. ${turnsHelp.reason}` : entry.id === "live" ? t("call.mode.liveHint") : callModeHint("turns", { config: state.config }),
-  }));
-
   const replyOptions: SegmentOption<ReplyStyle>[] = REPLY_STYLES.map((style) => ({
     value: style,
     label: t(REPLY_STYLE_LABELS[style][0]),
     tooltip: t(REPLY_STYLE_LABELS[style][1]),
   }));
-  const toggleNotifications = () => {
-    const enabled = !bot.notifications;
-    if (enabled) void requestNotificationPermission();
-    patch({ notifications: enabled });
-  };
   const alwaysAllow = bot.alwaysAllow ?? [];
 
   const soulOpen = editingInstructions || Boolean(bot.soulDrift);
@@ -187,20 +163,6 @@ export function SettingsPage({ bot, derived, onOpen, editingInstructions = false
         </ColRow>
       </Card>
 
-      <BackupAis bot={bot} onChange={(fallback) => patch({ fallback })} />
-
-      <Card anchor="call">
-        <ColRow data-panel-row="call-mode">
-          <div className="flex items-center gap-2.5">
-            <RowIcon icon={AudioLines} />
-            <RowText title={t("call.mode.menu")} />
-          </div>
-          <div className="pl-[38px]">
-            <Segmented attr="data-call-mode" label={t("call.mode.menu")} value={callMode} onChange={setCallMode} options={callOptions} />
-          </div>
-        </ColRow>
-      </Card>
-
       <Card anchor="replies">
         <ColRow data-panel-row="reply-style">
           <div className="flex items-center gap-2.5">
@@ -217,14 +179,6 @@ export function SettingsPage({ bot, derived, onOpen, editingInstructions = false
             />
           </div>
         </ColRow>
-        <SwitchRow
-          data-panel-row="notifications"
-          icon={Bell}
-          title={t("voice.notifications.title")}
-          color={bot.color}
-          checked={bot.notifications}
-          onChange={toggleNotifications}
-        />
       </Card>
 
       <Card anchor="uses">

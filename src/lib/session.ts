@@ -97,6 +97,10 @@ export function isOwnerOrAdmin(state: SessionState | null): boolean {
   return state.kind === "loopback" ? state.trust !== "service" : state.kind === "session" && state.scopes.includes("admin");
 }
 
+export function isTenantSession(state: SessionState | null | undefined): boolean {
+  return state?.kind === "session" && Boolean(state.portalTenantId);
+}
+
 export function takePairingCodeFromLocation(): string | null {
   const m = /[#&]code=([^&]+)/.exec(location.hash);
   if (!m) return null;

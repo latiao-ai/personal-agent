@@ -7,6 +7,7 @@ import { favoriteKey, toggleFavoriteModel, useFavoriteModels } from "@/lib/favor
 import { modelOptionLabel } from "@/lib/model-label";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 import { BotAvatar } from "./Avatar";
 import { InstanceProviderMark } from "./ProviderIcons";
 import { MENU_GUTTER, MENU_ICON, MENU_LABEL, MENU_LINE, MENU_NOTE, MENU_ROW, MENU_SEPARATOR, MENU_TRAILING, SIMPLE_MENU_META, SIMPLE_MENU_ROW } from "./menu-recipe";
@@ -233,6 +234,7 @@ function Thinking({ thinking, labelId }: { thinking: SimpleThinking; labelId: st
 
 export function SimpleModelMenu(props: SimpleModelMenuProps) {
   const { menu, query, idPrefix } = props;
+  const searchGuard = useSearchInputGuard();
   const current = menu.current;
   const top = Boolean(current || menu.follow);
   return (
@@ -241,7 +243,9 @@ export function SimpleModelMenu(props: SimpleModelMenuProps) {
         <div data-simple-model-search className="group/search flex h-9 shrink-0 items-center gap-2 border-b-[0.5px] border-ink/10 pl-3.5 pr-2">
           <Search size={16} className="shrink-0 text-ink-tertiary group-focus-within/search:text-ink-secondary" aria-hidden="true" />
           <input
+            {...searchGuard}
             data-menu-search
+            name="simple-model-filter"
             value={query}
             onChange={(event) => props.onQuery(event.target.value)}
             placeholder={t("model.search")}

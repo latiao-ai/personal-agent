@@ -2,7 +2,6 @@ import { deleteAttachment, IMAGE_MAX_BYTES, saveAudio, saveImage } from "../atta
 import type { BotRecord, GroupRecord, Store } from "../store.ts";
 import type { AppConfig } from "../config.ts";
 import { redactSecretsInText } from "../redact.ts";
-import * as tts from "../tts/index.ts";
 import type { WebhookManagerOptions } from "../webhooks.ts";
 import type { RoomTalksVerdict } from "./room-access.ts";
 import { postWebhookToRoom } from "./webhook-room-post.ts";
@@ -29,7 +28,7 @@ const ROOM_GONE = "The room this webhook posts to no longer exists. Point the we
 
 /** The room half of webhook delivery: membership gates at create/patch, and a one-message, bot-authored post per delivery. */
 export function createWebhookRoomPost(deps: WebhookRoomDeps): Pick<WebhookManagerOptions, "roomMember" | "roomPost"> {
-  const { store, cfg } = deps;
+  const { store } = deps;
   const botRoom = (botId: string): BotRecord | undefined => {
     const bot = store.bot(botId);
     return bot && !bot.hidden ? bot : undefined;
@@ -51,17 +50,8 @@ export function createWebhookRoomPost(deps: WebhookRoomDeps): Pick<WebhookManage
         return group ? { id: group.id, threadId: group.threadId, dm: group.dm === true, memberIds: group.memberIds, name: group.name } : undefined;
       },
       checkBotRoom: (botId, room) => verdict(botId, room.id),
-      voiceAllowed: (botId) => store.bot(botId)?.voiceNotes !== false,
-      synthesize: async (botId, text) => {
-        try {
-          const audio = await tts.speak(cfg, text, store.bot(botId)?.voice);
-          return { bytes: Buffer.from(audio.bytes), mime: audio.mime };
-        } catch (error) {
-          if (error instanceof tts.NoVoiceConfigured) fail(409, `The voice note could not be made: ${error.message}`);
-          // A voice provider's 401 or 429 is not this webhook's: the sender would read it as a wrong secret or its own rate limit.
-          fail(502, `The voice note could not be made: ${error instanceof Error ? error.message : String(error)}`);
-        }
-      },
+      voiceAllowed: () => false,
+      synthesize: async () => fail(409, "Voice notes are disabled"),
       saveAudio,
       saveImage,
       removeStaged: deleteAttachment,

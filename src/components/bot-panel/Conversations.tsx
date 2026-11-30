@@ -3,6 +3,7 @@ import { ChevronDown, ChevronUp, Search, SquarePen } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 import { SIDEBAR_INLINE, useMediaQuery } from "@/lib/use-media-query";
 import { api, currentTaskBot, openBotThread, visibleMessages, type Bot, type Message } from "@/state/store";
 import { lastLine } from "../sidebar-preview";
@@ -69,6 +70,16 @@ export function BotConversations({ bot }: { bot: Bot }) {
   const phone = !useMediaQuery(SIDEBAR_INLINE, true);
   const [query, setQuery] = useState("");
   const [searching, setSearching] = useState(false);
+  const searchGuard = useSearchInputGuard({
+    autoFocus: true,
+    onKeyDown: (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      setQuery("");
+      setSearching(false);
+    },
+  });
   const [expanded, setExpanded] = useState(() => {
     const asked = showAllNext === bot.id;
     if (asked) showAllNext = null;
@@ -173,17 +184,12 @@ export function BotConversations({ bot }: { bot: Bot }) {
       </div>
       {listed && searching && (
         <input
+          {...searchGuard}
           autoFocus
-          type="search"
+          name="conversations-filter"
           data-conversations-query
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
-            event.preventDefault();
-            event.stopPropagation();
-            stopSearching();
-          }}
           placeholder={t("botPanel.conversations.searchPlaceholder", { name: bot.name })}
           aria-label={t("botPanel.conversations.searchPlaceholder", { name: bot.name })}
           className="mb-1.5 w-full rounded-[8px] border border-hairline/60 bg-inset px-3 py-1.5 text-[13px] text-ink outline-none placeholder:text-ink-tertiary focus:border-focus"

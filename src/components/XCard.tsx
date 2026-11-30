@@ -199,7 +199,9 @@ export function XCard({ refreshKey = 0, onConnection }: {
             <div className="flex items-center gap-2">
               <input
                 type="password"
-                autoComplete="off"
+                autoComplete="new-password"
+                data-lpignore="true"
+                data-1p-ignore=""
                 spellCheck={false}
                 aria-label={t("keys.treg.label")}
                 placeholder={t("keys.treg.placeholder")}

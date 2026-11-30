@@ -4,11 +4,11 @@ import { ChevronRight, Search } from "lucide-react";
 import { type ConfigStatus } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { scrollParent, scrollWithin } from "@/lib/scroll-within";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
+import { useIsTenantUser } from "@/lib/use-is-tenant-user";
 import { t } from "@/lib/i18n";
 import { BoatOfferPanel } from "../BoatOffer";
 import { LiveProviderSettings } from "../LiveProviderSettings";
-import { VoiceEveryReplySetting } from "../VoiceEveryReplySetting";
-import { VoiceHearingSetting } from "../VoiceHearingSetting";
 import { BuiltInReplyWait, LmStudioServer, OtherOpenAiCompatServers } from "../OpenAiCompatServers";
 import { OllamaServer } from "../OllamaServer";
 import { KEY_CATALOG, KEY_SECTIONS, keyHidden, keyMatches, savedState, type KeyEntry, type KeyId, type KeySectionId } from "./key-catalog";
@@ -109,8 +109,6 @@ function KeySection({ id, rows, open, onToggle }: { id: KeySectionId; rows: KeyE
       </button>
       <div id={bodyId} hidden={!open} className="flex flex-col gap-0.5 border-t border-hairline/40 px-1 py-1.5 in-data-[settings-look=simple]:border-t-[0.5px] in-data-[settings-look=simple]:border-(--settings-edge)">
         {rows.map((entry) => <KeyCatalogRow key={entry.id} entry={entry} visible={open} />)}
-        {id === "voice" && <VoiceEveryReplySetting />}
-        {id === "voice" && <VoiceHearingSetting />}
       </div>
     </section>
   );
@@ -132,7 +130,16 @@ function landOn(page: HTMLElement | null, request: KeyFocusRequest, section: Key
  * (AI providers are AI's own Providers list), unless a search or a link asks for a key in one. */
 export function KeysPage({ bare = false, exclude = [] }: { bare?: boolean; exclude?: KeySectionId[] } = {}) {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
+  const tenantUser = useIsTenantUser();
   const [query, setQuery] = useState("");
+  const searchGuard = useSearchInputGuard({
+    onKeyDown: (event) => {
+      if (event.key !== "Escape" || !query) return;
+      event.preventDefault();
+      event.stopPropagation();
+      setQuery("");
+    },
+  });
   const [open, setOpen] = useState<ReadonlySet<KeySectionId>>(() => new Set(
     KEY_SECTIONS.filter((section) => section.id === "ai" || KEY_CATALOG.some((entry) => entry.section === section.id && connected(entry, state.config)))
       .map((section) => section.id),
@@ -156,9 +163,9 @@ export function KeysPage({ bare = false, exclude = [] }: { bare?: boolean; exclu
     return () => window.cancelAnimationFrame(frame);
   }, [focus]);
 
-  const rows = KEY_CATALOG.filter((entry) => keyMatches(entry, q, state.config) && !keyHidden(entry.id, state.config));
+  const rows = KEY_CATALOG.filter((entry) => keyMatches(entry, q, state.config) && !keyHidden(entry.id, state.config, { tenantUser }));
   const asked = focus ? KEY_CATALOG.find((entry) => entry.id === focus.row)?.section : undefined;
-  const sections = KEY_SECTIONS.filter((section) => !exclude.includes(section.id) || section.id === asked).flatMap((section) => {
+  const sections = KEY_SECTIONS.filter((section) => section.id !== "voice" && (!exclude.includes(section.id) || section.id === asked)).flatMap((section) => {
     const own = rows.filter((entry) => entry.section === section.id);
     return own.length > 0 ? [{ id: section.id, rows: own }] : [];
   });
@@ -183,8 +190,6 @@ export function KeysPage({ bare = false, exclude = [] }: { bare?: boolean; exclu
                 value={count > 0 ? t("keys.section.connected", { count }) : undefined} open={open.has(id)} onToggle={() => toggle(id)}>
                 <div data-keys-section={id} className="flex flex-col gap-0.5 py-1.5">
                   {sectionRows.map((entry) => <KeyCatalogRow key={entry.id} entry={entry} visible={open.has(id)} />)}
-                  {id === "voice" && <VoiceEveryReplySetting />}
-                  {id === "voice" && <VoiceHearingSetting />}
                 </div>
               </SettingsFoldRow>
             );
@@ -199,20 +204,13 @@ export function KeysPage({ bare = false, exclude = [] }: { bare?: boolean; exclu
       <div className="flex h-8 items-center gap-2 rounded-lg bg-ink/[0.05] px-[9px] focus-within:ring-2 focus-within:ring-focus/60">
         <Search size={15} aria-hidden="true" className="shrink-0 text-ink-secondary" />
         <input
+          {...searchGuard}
           data-keys-search
-          type="text"
+          name="keys-filter"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape" || !query) return;
-            event.preventDefault();
-            event.stopPropagation();
-            setQuery("");
-          }}
           placeholder={t("keys.search.placeholder")}
           aria-label={t("keys.search.aria")}
-          autoComplete="off"
-          spellCheck={false}
           className="w-full min-w-0 bg-transparent text-[13px] text-ink placeholder:text-ink-secondary focus:outline-none"
         />
       </div>

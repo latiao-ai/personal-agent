@@ -371,13 +371,15 @@ export function DecisionModelSettings() {
             <SettingsField label={keyLabel}>
               <input
                 type="password"
+                autoComplete="new-password"
+                data-lpignore="true"
+                data-1p-ignore=""
                 value={value}
                 onChange={(event) => { setVerdict(null); setError(null); setValue(event.target.value); }}
                 onKeyDown={(event) => event.key === "Enter" && void save()}
                 disabled={saving}
                 placeholder={ownKey ? t("keys.replace") : t(sharedOpenRouter ? "decider.openrouter.key.overridePlaceholder" : COPY[provider].placeholder)}
                 aria-label={keyLabel}
-                autoComplete="off"
                 spellCheck={false}
                 className={SETTINGS_INPUT}
               />

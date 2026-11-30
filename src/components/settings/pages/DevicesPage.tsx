@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Laptop } from "lucide-react";
 import { copyText } from "@/lib/copy-text";
+import { companionBridge } from "@/lib/companion-bridge";
 import { privateNetwork, type Device, type DeviceAction, type PrivateNetwork } from "@/lib/devices";
 import { t } from "@/lib/i18n";
-import { phoneRemovePath } from "@/lib/phones";
 import { useDevices } from "@/lib/use-devices";
 import type { CompanionState } from "@/lib/companion-types";
 import { api } from "@/state/api";
@@ -12,8 +12,6 @@ import { AddDeviceDialog, type AddKind } from "../../devices/AddDeviceDialog";
 import { DeviceMap, type NetworkAction } from "../../devices/DeviceMap";
 import { DevicePanel } from "../../devices/DevicePanel";
 import { networkLine } from "../../devices/device-words";
-import { PairDeviceDialog } from "../../PhoneDevicesSection";
-import { usePhoneSetupController } from "../../PhoneSetupFlow";
 import { OwnServerLink, RailSheet } from "../../PlaceAddSheet";
 import { updateCommand } from "../../ServerList";
 import { PlaceBadge } from "../SettingsNav";
@@ -48,10 +46,9 @@ export function DevicesPage() {
   const dispatch = useStoreDispatch();
   const config = useStoreSelector((state) => state.config);
   const { devices, companion, refresh } = useDevices({ here: ctx.here, client: ctx.client, name: place.name, kind: place.kind });
-  const c = usePhoneSetupController(config?.profile?.email);
+  const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
   const [adding, setAdding] = useState<AddKind | null | false>(false);
-  const [pairingPhone, setPairingPhone] = useState(false);
   const [sheet, setSheet] = useState<Sheet>(null);
   const [problem, setProblem] = useState<CompanionState["tailscaleProblem"] | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -60,17 +57,21 @@ export function DevicesPage() {
   const blocked = config?.managedPolicy?.remoteAccess === false ? t("policy.managedBy", { organization: config.managedPolicy.organizationName }) : null;
   const network = ctx.here ? privateNetwork(companion, problem) : null;
 
-  // The Tailscale checks Phone & devices already has, on a click only, never on load or in a poll: with its route off,
-  // Your other computers' switch (it checks, then lets this computer's other computers open it); with it on, Check
-  // again, which asks Tailscale again; ready but not shared, the switch alone.
   const check = useCallback(async () => {
+    const bridge = companionBridge();
+    if (!bridge) return;
     asked.current = Date.now();
-    const route = companion?.routes?.tailscale;
-    const ask = route?.on && (!route.name || route.computers || problem) ? "refresh" : "share";
-    const next = await c.act((bridge) => (ask === "refresh" ? bridge.refreshTailscale() : bridge.setTailscaleComputers?.(true) ?? bridge.refreshTailscale()));
-    if (next) setProblem(next.tailscaleProblem ?? null);
+    setBusy(true);
+    try {
+      const route = companion?.routes?.tailscale;
+      const ask = route?.on && (!route.name || route.computers || problem) ? "refresh" : "share";
+      const next = await (ask === "refresh" ? bridge.refreshTailscale() : bridge.setTailscaleComputers?.(true) ?? bridge.refreshTailscale());
+      if (next) setProblem(next.tailscaleProblem ?? null);
+    } finally {
+      setBusy(false);
+    }
     refresh();
-  }, [c, refresh, companion, problem]);
+  }, [refresh, companion, problem]);
 
   useEffect(() => {
     if (!problem) return;
@@ -80,7 +81,7 @@ export function DevicesPage() {
   }, [problem, check]);
 
   const networkAction = nextNetworkStep(network, { check: () => void check(), addComputer: () => setAdding("computer") },
-    { busy: c.busy, blocked: Boolean(blocked), platform: window.ogb?.platform });
+    { busy, blocked: Boolean(blocked), platform: window.ogb?.platform });
 
   const environments = ctx.here ? window.ogb?.environments : undefined;
   const places = useMemo(() => devices.filter((device) => device.sources[0]?.type === "place").map((device) => ({ id: device.sources[0]!.id, name: device.name })), [devices]);
@@ -98,8 +99,7 @@ export function DevicesPage() {
         case "remove": {
           const { source } = action;
           if (source.type === "place") await environments?.forget(source.id);
-          else if (source.type === "phone") await c.act((bridge) => bridge.revoke(source.id));
-          else if (source.type === "phone-app") await api(phoneRemovePath(source.id), { method: "DELETE" });
+          else if (source.type === "phone") await companionBridge()?.revoke(source.id);
           else if (source.type === "session") await api(`/api/auth/sessions/${encodeURIComponent(source.id)}`, { method: "DELETE" });
           if (selected === device.id) setSelected(null);
           break;
@@ -119,10 +119,9 @@ export function DevicesPage() {
     setSelected(null);
     if (id) window.requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-device-node="${CSS.escape(id)}"]`)?.focus());
   };
-  const shared = network?.state === "ready" && network.shared;
-  const secondary = network && (networkAction?.href
-    ? <button type="button" className="settings-quiet cursor-pointer" disabled={c.busy} onClick={() => void check()}>{c.busy ? t("common.checking") : t("remote.checkAgain")}</button>
-    : shared ? <button type="button" className="settings-quiet cursor-pointer" onClick={() => go("phone", "computers")}>{t("devicesPage.action.manage")}</button> : null);
+  const secondary = network && networkAction?.href
+    ? <button type="button" className="settings-quiet cursor-pointer" disabled={busy} onClick={() => void check()}>{busy ? t("common.checking") : t("remote.checkAgain")}</button>
+    : null;
 
   return <>
     <DeviceMap devices={devices} mark={mark} selected={chosen ? chosen.id : null} onSelect={(id) => { setNotice(null); setSelected((now) => (now === id ? null : id)); }} onClose={close}
@@ -135,11 +134,10 @@ export function DevicesPage() {
     {adding !== false && (
       <AddDeviceDialog here={ctx.here} cloud={ctx.cloud} network={network} networkAction={networkAction} tailnetAddress={companion?.tailnetShare?.origin ?? null} places={places} start={adding}
         onClose={() => { setAdding(false); refresh(); }} onConnected={refresh}
-        onPairPhone={ctx.here ? () => { setAdding(false); setPairingPhone(true); } : null} onCheck={() => void check()} checking={c.busy}
+        onCheck={() => void check()} checking={busy}
         onConnectServer={workspaces?.add ? () => setSheet({ address: "", locked: false, title: t("connect.title") }) : null}
         onGetCloud={workspaces?.add ? () => { setAdding(false); dispatch({ type: "toggleAppSettings", open: false }); void workspaces.add?.("cloud"); } : null} />
     )}
-    {pairingPhone && c.state && <PairDeviceDialog c={c} state={c.state} placeName={place.name} onClose={() => { setPairingPhone(false); refresh(); }} />}
     {sheet && (
       <RailSheet focusKey={sheet.locked ? "pair-again" : "connect"} onClose={() => setSheet(null)}>
         <OwnServerLink onBack={null} onConnected={() => { setSheet(null); refresh(); }} start={sheet.address || sheet.locked ? sheet : null} />

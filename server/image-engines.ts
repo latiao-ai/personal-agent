@@ -11,7 +11,16 @@ import { dirname, isAbsolute, join } from "node:path";
 import { npmEnginesPrefix } from "./engine-roots.ts";
 import { registerPathDir, unregisterPathDir } from "./env-path.ts";
 import { LATEST, type EngineVersionPin } from "./engine-versions.ts";
-import { isNewerVersion } from "./update-check.ts";
+
+export function isNewerVersion(latest: string, current: string): boolean {
+  const parse = (raw: string) => raw.replace(/^v/, "").split("-")[0]!.split(".").map((n) => Number.parseInt(n, 10) || 0);
+  const a = parse(latest), b = parse(current);
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const diff = (a[i] ?? 0) - (b[i] ?? 0);
+    if (diff !== 0) return diff > 0;
+  }
+  return false;
+}
 
 export const IMAGE_ENGINES_ENV = "OMB_IMAGE_ENGINES";
 

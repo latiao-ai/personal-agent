@@ -31,7 +31,6 @@ import { setLocale } from "@/lib/i18n";
 import { setAdvancedMode } from "@/lib/interface-mode";
 import { tilesClearCorner } from "./SidebarTiles";
 import { NotificationRail } from "./NotificationsPanel";
-import { UpdateIndicator } from "./UpdateIndicator";
 import { WindowFrameBar } from "./WindowFrameBar";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -176,64 +175,6 @@ describe("the window frame's top bar", () => {
   it("has no bell where the tray is off (turned off, a remote client, the calendar)", async () => {
     await mount(createElement(WindowFrameBar));
     expect(bar()!.querySelector("[data-notification-bell]")).toBeNull();
-  });
-
-  it("shows a download arrow in the accent while an update waits, its words in its name, and the sidebar's round buttons step aside for it", async () => {
-    fixture.update = { status: "downloading", percent: 45.4 };
-    await mount(createElement("div", null, createElement(WindowFrameBar), createElement("aside", null, createElement(UpdateIndicator))));
-    const arrow = () => bar()!.querySelector<HTMLButtonElement>("[data-update-indicator]")!;
-    expect(arrow().textContent, "an icon, no words on the bar").toBe("");
-    expect(arrow().getAttribute("aria-label")).toBe("Downloading an update, 45%");
-    expect(arrow().className.split(" ")).toEqual(expect.arrayContaining(["size-[22px]", "text-accent"]));
-    expect(arrow().querySelector("svg")!.getAttribute("class"), "it pulses while it downloads").toContain("animate-pulse");
-    expect(host.querySelector("aside")!.innerHTML, "one update button in a framed window").toBe("");
-    const order = [...bar()!.querySelectorAll("button")].map((button) => button.hasAttribute("data-update-indicator") ? "update" : button.getAttribute("aria-label"));
-    expect(order, "before Settings, at the right end").toEqual(["Hide your computers", "update", "Settings"]);
-    fixture.update = { status: "downloaded", version: "0.1.136" };
-    await act(async () => root!.render(createElement(WindowFrameBar)));
-    expect(arrow().getAttribute("aria-label")).toContain("0.1.136");
-    expect(arrow().querySelector("svg")!.getAttribute("class")).not.toContain("animate-pulse");
-    fixture.windowChrome = "native";
-    await act(async () => root!.render(createElement(UpdateIndicator)));
-    expect(host.querySelector("[data-update-indicator='downloaded']"), "unframed, the sidebar keeps its own").not.toBeNull();
-  });
-
-  const simpleWindow = (sidebarUpdate: boolean) =>
-    createElement("div", null, createElement(WindowFrameBar, { sidebarUpdate }), createElement("aside", null, createElement(UpdateIndicator)));
-  const sidebarButton = () => host.querySelector<HTMLButtonElement>("aside [data-update-indicator]");
-
-  it("in Simple leaves the update to the sidebar's blue button, the only one, while the sidebar is on screen", async () => {
-    setAdvancedMode(false);
-    fixture.update = { status: "downloaded", version: "0.1.176" };
-    await mount(simpleWindow(true));
-    expect(bar()!.querySelector("[data-update-indicator]"), "no arrow on the bar").toBeNull();
-    expect(sidebarButton()!.className.split(" ")).toEqual(expect.arrayContaining(["bot-button", "size-9", "rounded-full"]));
-    expect(host.querySelectorAll("[data-update-indicator]")).toHaveLength(1);
-  });
-
-  it("in Simple keeps the bar's arrow while the sidebar is hidden, so an update always has a button", async () => {
-    setAdvancedMode(false);
-    fixture.update = { status: "downloaded", version: "0.1.176" };
-    await mount(createElement(WindowFrameBar, { sidebarUpdate: false }));
-    expect(bar()!.querySelector("[data-update-indicator='downloaded']")).not.toBeNull();
-  });
-
-  it("in Advanced keeps the bar's arrow and the sidebar's round buttons step aside", async () => {
-    fixture.update = { status: "downloading", percent: 10 };
-    await mount(simpleWindow(false));
-    expect(bar()!.querySelector("[data-update-indicator='downloading']")).not.toBeNull();
-    expect(sidebarButton()).toBeNull();
-  });
-
-  it("shows no update button anywhere while there is none, or once the app has updated", async () => {
-    for (const [advanced, update] of [[false, null], [false, { status: "idle" }], [false, { status: "checking" }], [true, { status: "idle" }], [false, { status: "handed-off" }]] as const) {
-      setAdvancedMode(advanced);
-      fixture.update = update;
-      await mount(simpleWindow(!advanced));
-      expect(host.querySelector("[data-update-indicator]"), `${advanced ? "Advanced" : "Simple"}, ${update?.status ?? "no updater"}`).toBeNull();
-      await act(async () => root!.unmount());
-      root = null;
-    }
   });
 });
 

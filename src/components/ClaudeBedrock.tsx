@@ -139,7 +139,6 @@ function BedrockRow({ instance, onEdit }: { instance: InstanceInfo; onEdit: () =
   const [removing, setRemoving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const usedBy = useStoreSelector((s) => s.bots.filter((bot) => bot.modelSelection.instanceId === instance.instanceId
-    || bot.fallback?.some((candidate) => candidate.instanceId === instance.instanceId)
     || bot.tasks?.some((task) => task.modelSelection?.instanceId === instance.instanceId)).length);
   const bedrock = instance.claudeBedrock;
   const remove = async () => {

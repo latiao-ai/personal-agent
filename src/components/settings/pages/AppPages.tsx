@@ -1,15 +1,11 @@
 import { useState } from "react";
 import { Plus } from "lucide-react";
-import { productName } from "@/lib/brand";
-import { FEEDBACK_URL, HELP_CENTER_URL, desktopAppVersion, openExternalLink } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
-import { useStoreDispatch } from "@/state/store-select";
-import { AboutDialog } from "../../AboutDialog";
 import { AnalyticsRow } from "../../AnalyticsRow";
 import { ChatWidthRow, FontRow, SidebarToolsLayoutRow } from "../../AppearanceSelectRows";
 import {
   ColorUserBubblesRow, FollowUpRow, LanguageRow, PinnedCirclesRow, ReplayTourRow, SendKeyRow, ShowThreadsRow,
-  ToolCallsRow, UniversalPinsRow, UpdatesRow,
+  ToolCallsRow, UniversalPinsRow,
 } from "../../AppSettingsRows";
 import { ChromeRailRow } from "../../ChromeRailToggle";
 import { ConnectedWorkspacesSettings } from "../../ConnectedWorkspacesSettings";
@@ -26,10 +22,9 @@ import { TalkShortcutRow } from "../../TalkShortcutRow";
 import { useSkinChoice, ThemeRow } from "../../ThemeRow";
 import { WindowFrameRow } from "../../WindowFrameRow";
 import { resolveSkin, SKINS } from "@/lib/skins";
-import { versionLine } from "../settings-context";
 import { useSettingsShell } from "../settings-shell";
 import { PlaceBadge } from "../SettingsNav";
-import { InertRow, useSwitchToComputer } from "../inert";
+import { InertRow } from "../inert";
 import { AdvancedPagePart, AdvancedSection } from "../AdvancedSection";
 import { useOtherPlaces } from "../settings-context";
 
@@ -38,24 +33,8 @@ const elsewhere = (bridge: unknown, ctx: { desktop: boolean; here: boolean; home
 
 export function AppPage() {
   const { ctx } = useSettingsShell();
-  const dispatch = useStoreDispatch();
-  const [about, setAbout] = useState(false);
   const desk = ctx.desktop && !ctx.client;
-  const computer = useSwitchToComputer();
-  const appVersionLine = versionLine(desktopAppVersion());
   return <>
-    {ctx.desktop && (
-      <SettingsGroup label={t("settings.updates.title")} block="updates">
-        <SettingsRows>
-          {window.ogb?.updater ? <UpdatesRow title={appVersionLine} />
-            // On the app's own page with no updater (a package or store build), the version is live and says why
-            // there is no button; only another place's page names This computer.
-            : ctx.home || ctx.client ? <SettingRow title={appVersionLine} subtitle={t("settings.updates.fromPackage")}>{null}</SettingRow>
-              : <InertRow title={appVersionLine} reason={t("settings.inert.checkFromHere", { place: computer.name })}
-                control={<button type="button" className="ui-button" tabIndex={-1}>{t("settings.updates.check")}</button>} />}
-        </SettingsRows>
-      </SettingsGroup>
-    )}
     {/* Simple keeps language and notifications here, since General is an Advanced page. */}
     {!ctx.advanced && (
       <SettingsGroup label={t("settings.app.languageNotifications")} block="typing">
@@ -70,21 +49,15 @@ export function AppPage() {
       ? <ConnectedWorkspacesSettings label={t("settings.app.computers")} description={t("settings.app.computersLine")} />
       : !ctx.client && <PlacesFromHere />)}
     {ctx.desktop && ctx.advanced && <RemoteComputerSection hideWhenUnavailable legacyOnly />}
-    <SettingsGroup label={t("sidebar.menu.helpShort")} block="help">
-      <SettingsRows>
-        <SettingsLinkRow title={t("sidebar.menu.help")} external onClick={() => void openExternalLink(HELP_CENTER_URL)} />
-        {/* Simple keeps the Help card short: feedback, shortcuts and the tour are in the outer menu's Help too. */}
-        {ctx.advanced && <SettingsLinkRow title={t("sidebar.menu.feedback")} external onClick={() => void openExternalLink(FEEDBACK_URL)} />}
-        {ctx.advanced && <SettingsLinkRow title={t("sidebar.menu.shortcuts")} onClick={() => { dispatch({ type: "toggleAppSettings", open: false }); dispatch({ type: "toggleShortcuts", open: true }); }} />}
-        {ctx.advanced && !ctx.client && <ReplayTourRow />}
-        {desk && ctx.advanced && (window.ogb?.exportDiagnostics ? <DiagnosticsRow simple /> : <InertRow title={t("settings.app.diagnostics")}
-          control={<button type="button" className="ui-button" tabIndex={-1}>{t("settings.diagnostics.export")}</button>} />)}
-        <div data-settings-block="about" className="contents">
-          <SettingsLinkRow title={t("settings.app.about", { app: productName() })} onClick={() => setAbout(true)} />
-        </div>
-      </SettingsRows>
-    </SettingsGroup>
-    <AboutDialog open={about} onClose={() => setAbout(false)} />
+    {ctx.advanced && (!ctx.client || desk) && (
+      <SettingsGroup label={t("settings.app.diagnostics")} block="diagnostics">
+        <SettingsRows>
+          {!ctx.client && <ReplayTourRow />}
+          {desk && (window.ogb?.exportDiagnostics ? <DiagnosticsRow simple /> : <InertRow title={t("settings.app.diagnostics")}
+            control={<button type="button" className="ui-button" tabIndex={-1}>{t("settings.diagnostics.export")}</button>} />)}
+        </SettingsRows>
+      </SettingsGroup>
+    )}
   </>;
 }
 

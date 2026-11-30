@@ -1,5 +1,6 @@
 import { track } from "@/lib/analytics";
 import { t } from "@/lib/i18n";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 import { addTemplate } from "@/lib/template-add";
 import { templateDetailsOf } from "@/lib/template-details";
 import { orgCardAction, orgPackagePreview, type OrgLibraryListing, type OrgLibraryPackage } from "@/lib/org-library";
@@ -55,6 +56,7 @@ export function TeamLibraryPanel({
   const [pending, setPending] = useState<Pending | null>(null);
   const [importing, setImporting] = useState(false);
   const [search, setSearch] = useState("");
+  const searchGuard = useSearchInputGuard();
   const [error, setError] = useState("");
   const [nestedDialog, setNestedDialog] = useState(false);
   const [orgListing, setOrgListing] = useState<OrgLibraryListing | null>(null);
@@ -308,6 +310,8 @@ export function TeamLibraryPanel({
               <label className="flex h-9 w-full items-center gap-2.5 rounded-lg bg-inset px-3 sm:w-[320px]">
                 <Search size={16} className="shrink-0 text-ink-secondary" />
                 <input
+                  {...searchGuard}
+                  name="team-library-filter"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
                   placeholder={t("templates.search")}

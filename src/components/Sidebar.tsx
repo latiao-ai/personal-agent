@@ -89,6 +89,7 @@ import { LiveCallPill, liveBadgeFor } from "./LiveCallPill";
 import { ShortcutHint } from "./ShortcutHint";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { useBotChannelPlatforms } from "@/lib/bot-channels";
 import { myDefaultBot, useViewerEmail, useWelcomingBot } from "@/lib/default-bot";
 import { PinnedBotRoster, PinnedCircleThreadSection } from "./PinnedCircleThreads";
 import { archiveBotWithNotice, onArchiveNotice } from "./bot-archive";
@@ -693,6 +694,7 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
   const { waiting, working, failed, teammateWait, queued } = sidebarBotStatus(bot, pendingQueued, visible);
   const { unread, noticing } = useBotUnread(bot); const beat = useMotionBeat(mascotMotion?.kind, mascotMotion?.nonce ?? 0);
   const onLiveCall = liveBadgeFor(bot.id, liveMedia, liveCall);
+  const channelPlatforms = useBotChannelPlatforms(bot.id);
   const body = (
     <>
       <span className={cn("relative flex shrink-0", simpleRow && "-m-[3px]")} title={iconOnly || simpleList ? undefined : [bot.name, ...details].join(" · ")}>
@@ -743,6 +745,18 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
               className="truncate"
               inputClassName="w-full rounded bg-inset px-1 py-0.5 text-[14px] font-medium"
             />
+            {!iconOnly && !renaming && channelPlatforms.map((platform) => (
+              <span
+                key={platform}
+                data-bot-channel-badge={platform}
+                className={cn(
+                  "shrink-0 text-[11px] font-medium",
+                  platform === "weixin" ? "text-[#07C160]" : "text-sky-400",
+                )}
+              >
+                {platform === "weixin" ? "微信" : "飞书"}
+              </span>
+            ))}
             {onLiveCall && !iconOnly && !renaming && (
               <Phone className="size-3 shrink-0 text-success" role="img" aria-label={t("call.live.badge")} data-testid="live-call-badge">
                 <title>{t("call.live.badge")}</title>

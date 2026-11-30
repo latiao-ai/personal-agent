@@ -3,6 +3,7 @@ import type { Ref } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 import { ELEVATED_CONTROL, ELEVATED_HOVER, ELEVATED_TINT } from "./elevated";
 
 /** Keyboard focus on a Simple row or tile: the focus ring drawn inside its edge. */
@@ -41,19 +42,24 @@ export function SidebarSearchToggle({ open, onToggle, corner = false, ref }: { o
 }
 
 export function SidebarSearchPill({ query, onQuery, onClose }: { query: string; onQuery: (query: string) => void; onClose: () => void }) {
+  const searchGuard = useSearchInputGuard({
+    autoFocus: true,
+    onKeyDown: (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onClose();
+    },
+  });
   return (
     <div data-sidebar-search-pill className="px-3 pb-2 pt-0.5">
       <div className={cn("flex h-[34px] items-center gap-2 rounded-full pl-3 pr-1.5 text-ink-secondary focus-within:ring-focus", ELEVATED_CONTROL)}>
         <Search size={15} aria-hidden="true" className="shrink-0" />
         <input
+          {...searchGuard}
           autoFocus
+          name="sidebar-filter"
           value={query}
           onChange={(event) => onQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Escape") return;
-            event.preventDefault();
-            onClose();
-          }}
           placeholder={t("sidebar.searchAria")}
           aria-label={t("sidebar.searchAria")}
           className="min-w-0 flex-1 bg-transparent text-[13px] text-ink placeholder:text-ink-tertiary focus:outline-none"

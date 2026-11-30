@@ -127,7 +127,7 @@ function NewWorkspaceForm({ domain, onCreated, disabled }: { domain: string; onC
         </label>
         <label className="flex flex-col gap-1 text-[12px] text-ink-secondary sm:col-span-2">
           {t("workspaces.anthropicKey")}
-          <input value={anthropicKey} onChange={(e) => setAnthropicKey(e.target.value)} type="password" autoComplete="off" placeholder="sk-ant-…" disabled={disabled || saving} aria-label={t("workspaces.anthropicKey")} className={field} />
+          <input value={anthropicKey} onChange={(e) => setAnthropicKey(e.target.value)} type="password" autoComplete="new-password" data-lpignore="true" data-1p-ignore="" placeholder="sk-ant-…" disabled={disabled || saving} aria-label={t("workspaces.anthropicKey")} className={field} />
         </label>
       </div>
       <p className="text-[12px] leading-relaxed text-ink-secondary">{t("workspaces.createHint")}</p>

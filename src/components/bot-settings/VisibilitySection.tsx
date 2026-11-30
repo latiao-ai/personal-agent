@@ -8,6 +8,7 @@ import { t } from "@/lib/i18n";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import type { BotVisibility } from "../../../shared/wire";
 import { useTeamName } from "../bot-access/ShareBotButton";
+import { useYou } from "../settings/account-summary";
 import { sameFields, useStoreSelector } from "@/state/store-select";
 
 export type VisibilityMode = "everyone" | "admins" | "people";
@@ -55,7 +56,9 @@ export function useChoosesVisibility(): boolean {
   const state = useStoreSelector((s) => ({ config: s.config }), sameFields);
   const ownerOrAdmin = useOwnerOrAdmin();
   const teamName = useTeamName();
-  return !window.ogb && ownerOrAdmin === true && Boolean(state.config) && !teamName;
+  const { session } = useYou();
+  const isPortalCustomer = session?.kind === "session" && Boolean(session.portalTenantId);
+  return !window.ogb && !isPortalCustomer && ownerOrAdmin === true && Boolean(state.config) && !teamName;
 }
 
 export function visibilityLabel(visibility: BotVisibility | undefined): string {

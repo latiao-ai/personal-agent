@@ -3,7 +3,15 @@
 import qrcode from "qrcode-terminal";
 
 import { cliCommand } from "./cli-invocation.ts";
-import type { PhoneRelayStatus } from "./phone-relay.ts";
+
+export interface PhoneRelayStatus {
+  relay: string;
+  node: string | null;
+  grant: string;
+  reason?: string;
+  phones: number;
+  maxPhones: number;
+}
 
 /** The desktop app owns this server, so only the app (or a paired device) may mint a code: say where pairing works instead. */
 export function desktopOwnedRefusal(status: number, body: unknown): string | null {

@@ -55,7 +55,7 @@ describe("the Settings window", () => {
   it("opens with the place, Your account and This app, each headed by an identity row", () => {
     fixture.advanced = true;
     const html = render();
-    expect(navPages(html)).toEqual(["overview", "devices", "phone", "ai", "bots", "desktops", "vault", "usage", "transfer", "data", "account", "app", "general", "appearance"]);
+    expect(navPages(html)).toEqual(["overview", "devices", "channels", "ai", "bots", "desktops", "vault", "usage", "transfer", "data", "account", "app", "general", "appearance"]);
     expect(html).toContain("This computer");
     expect(html).toContain("Your account");
     expect(html).toContain("This app");
@@ -70,14 +70,14 @@ describe("the Settings window", () => {
   });
 
   it("says which place a place page changes, and that account and app pages stay the same, without “place” for a person with one place", () => {
-    expect(render("phone")).toContain("This computer");
+    expect(render("devices")).toContain("This computer");
     const account = render("account");
     expect(account).toContain("Your MausBot account");
     expect(account).not.toContain("Same on every place");
     expect(render("appearance")).toContain("MausBot on this device");
   });
 
-  const SIMPLE_NAV = ["overview", "devices", "phone", "ai", "vault", "usage", "transfer", "account", "plan", "app", "appearance"];
+  const SIMPLE_NAV = ["overview", "devices", "channels", "ai", "vault", "usage", "transfer", "account", "plan", "app", "appearance"];
   const SIMPLE_PEOPLE: Array<[string, () => void]> = [
     ["a person with only this computer", () => vi.stubGlobal("window", desktopHere({ cloudAccount: { state: () => new Promise(() => {}), onState: () => () => {} } }))],
     ["This computer's rail, with My Cloud", () => vi.stubGlobal("window", desktopHere({ cloudAccount: { state: () => new Promise(() => {}), onState: () => () => {} }, workspaces: { state: () => new Promise(() => {}), places: () => new Promise(() => {}) } }))],
@@ -176,26 +176,15 @@ describe("the Settings window", () => {
   });
 
   it("keeps the Advanced mode switch in the nav footer on every page, and flips it from there", () => {
-    for (const page of ["overview", "phone", "appearance"] as const) expect(render(page)).toContain('id="settings-advanced-mode"');
+    for (const page of ["overview", "devices", "appearance"] as const) expect(render(page)).toContain('id="settings-advanced-mode"');
     const toggle = fixture.switches.find((props) => props["aria-labelledby"] === "settings-advanced-mode")!;
     toggle.onClick!({} as never);
     expect(fixture.setAdvancedMode).toHaveBeenCalledWith(true);
   });
 
-  it("shows This computer's phone page with its pairing loading under the same title", () => {
-    vi.stubGlobal("ogb", desktopHere().ogb);
-    const html = render("phone");
-    expect(html).toContain('data-phone-pairing="computer"');
-    expect(html).toMatch(/<h2[^>]*>Phone &amp; devices<\/h2>/);
-  });
-
-  it("on My Cloud's page in the window: Phone & devices keeps its name and pairs with the Cloud, and This app rows it can't reach say so", () => {
+  it("on My Cloud's page in the window: This app rows it can't reach say so", () => {
     vi.stubGlobal("window", { ogb: { platform: "darwin", workspaces: { state: () => new Promise(() => {}), places: () => new Promise(() => {}) } } });
     fixture.config = { cloudHome: true };
-    const phone = render("phone");
-    expect(phone).toMatch(/<h2[^>]*>Phone &amp; devices<\/h2>/);
-    expect(phone).not.toContain("This server");
-    expect(phone).toContain("My Cloud");
     expect(render("overview")).toContain("Always on");
     fixture.advanced = true;
     const app = render("general");
@@ -241,7 +230,7 @@ describe("the Settings window", () => {
 
   it("opens an old page's link on its new page", () => {
     expect(render("decisionModel")).toMatch(/data-settings-page-open="ai"/);
-    expect(render("companion")).toMatch(/data-settings-page-open="phone"/);
+    expect(render("companion")).toMatch(/data-settings-page-open="devices"/);
     expect(render("logins")).toMatch(/data-settings-page-open="vault"/);
   });
 
@@ -252,27 +241,23 @@ describe("the Settings window", () => {
 
 describe("the outer menu", () => {
   const items = (simple: boolean) => profileMenuItems({
-    phone: { key: "phone-devices", label: "Phone & devices", onSelect: () => {} },
-    update: null,
     header: { name: "Ada Lovelace", line: "Not signed in", avatar: null, onOpen: () => {} },
     plan: { key: "plan", label: "Plan & billing", onSelect: () => {} },
     ...(simple ? { simple: { tools: [{ key: "automations", label: "Automations", onSelect: () => {} }] } } : {}),
-    onSettings: () => {}, onShortcuts: () => {}, onAbout: () => {}, onHelp: () => {}, onFeedback: () => {},
+    onSettings: () => {},
   }).map((item) => item.key);
 
-  it("puts your account first, then Phone & devices and Settings, in both modes", () => {
-    expect(items(false)).toEqual(["account", "phone-devices", "settings", "plan", "support"]);
-    expect(items(true)).toEqual(["account", "phone-devices", "settings", "automations", "plan", "support"]);
+  it("puts your account first, then Settings, in both modes", () => {
+    expect(items(false)).toEqual(["account", "settings", "plan"]);
+    expect(items(true)).toEqual(["account", "settings", "automations", "plan"]);
   });
 
   it("keeps Plan & billing in Settings' group in Advanced, with no divider between them", () => {
     const rows = profileMenuItems({
-      phone: { key: "phone-devices", label: "Phone & devices", onSelect: () => {} }, update: null,
       header: { name: "Ada Lovelace", line: "Not signed in", avatar: null, onOpen: () => {} },
       plan: { key: "plan", label: "Plan & billing", onSelect: () => {} },
-      onSettings: () => {}, onShortcuts: () => {}, onAbout: () => {}, onHelp: () => {}, onFeedback: () => {},
+      onSettings: () => {},
     });
     expect(rows.find((item) => item.key === "plan")?.separatorBefore).toBeFalsy();
-    expect(rows.find((item) => item.key === "support")?.separatorBefore).toBe(true);
   });
 });

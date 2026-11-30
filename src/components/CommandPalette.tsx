@@ -13,6 +13,7 @@ import type { SearchHit } from "@/lib/search-hit";
 import { landOnSearchHit } from "@/lib/focus-message";
 import { imeComposing } from "@/lib/send-key";
 import { readColorScheme } from "@/lib/color-scheme";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 import { applySkinChoice, THEME_SKINS } from "@/lib/skins";
 
 type PaletteEntry =
@@ -52,6 +53,8 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
       window.removeEventListener(OPEN_EVENT, onOpen);
     };
   }, []);
+
+  const searchGuard = useSearchInputGuard({ autoFocus: true });
 
   useEffect(() => {
     if (!open) return;
@@ -177,7 +180,9 @@ export const CommandPalette = memo(function CommandPalette({ onOpenChange }: { o
         <div className="flex items-center gap-3 border-b border-hairline/40 px-4 py-3">
           <Search size={16} className="shrink-0 text-ink-secondary" />
           <input
+            {...searchGuard}
             autoFocus
+            name="command-palette-filter"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             aria-label={t("commandPalette.searchLabel")}

@@ -28,7 +28,6 @@ import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { callCapabilityHelp, type CallCapabilityHelp } from "@/lib/call-capability";
 import { onCallStartRequest } from "@/lib/call-start-request";
 import { CALL_ENDPOINT_MS, listensHere, missingListenKey, speechBridge } from "@/lib/speech";
-import { VoiceSetupDialog } from "./lazy-screens";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { MENU_SHEET } from "./menu-recipe";
 
@@ -133,7 +132,6 @@ export function CallTargetButton({
   const voiceSetupRequired = capabilitiesReady && supported && !voiceReady;
   const cloudHome = state.config?.cloudHome === true;
   const [helpOpen, setHelpOpen] = useState(false);
-  const [voiceSetupOpen, setVoiceSetupOpen] = useState(false);
   const [voiceSetupBotId, setVoiceSetupBotId] = useState(setupBotId);
   if (voiceSetupRequired && setupBotId !== voiceSetupBotId) setVoiceSetupBotId(setupBotId);
   const shownSetupBotId = voiceSetupRequired ? setupBotId : voiceSetupBotId;
@@ -395,9 +393,7 @@ export function CallTargetButton({
                 if (remoteClient) {
                   if (setupBot.id !== targetId) openBot(dispatch, setupBot, showThreads);
                   openBotSettings(dispatch, "voice");
-                  return;
                 }
-                setVoiceSetupOpen(true);
               }}
               className="mt-2.5 rounded-lg bg-accent px-3 py-1.5 text-[12px] font-medium text-accent-ink hover:brightness-110"
             >
@@ -405,20 +401,6 @@ export function CallTargetButton({
             </button>
           )}
         </div>
-      )}
-
-      {voiceSetupOpen && setupBot && (
-        <VoiceSetupDialog
-          bot={setupBot}
-          callName={targetName}
-          ready={supported && voiceReady}
-          returnFocusRef={buttonRef}
-          onClose={() => setVoiceSetupOpen(false)}
-          onStartCall={() => {
-            setVoiceSetupOpen(false);
-            start("turns");
-          }}
-        />
       )}
     </div>
   );

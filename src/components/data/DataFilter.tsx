@@ -3,6 +3,7 @@ import { ArrowLeft, CalendarDays, Check, Columns3, Hash, ListFilter, Search, Tog
 import type { DataColumn } from "../../../shared/data-surface";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { t } from "@/lib/i18n";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 import { isNumericType, isTemporalType } from "./data-format";
 
 export interface DataFilterValue { column?: string; text: string }
@@ -11,6 +12,7 @@ export function DataFilter({ columns, value, onChange }: { columns: DataColumn[]
   const [open, setOpen] = useState(false);
   const [choosing, setChoosing] = useState(true);
   const [search, setSearch] = useState("");
+  const searchGuard = useSearchInputGuard({ autoFocus: true });
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -49,7 +51,7 @@ export function DataFilter({ columns, value, onChange }: { columns: DataColumn[]
       {choosing ? <>
         <label className="flex shrink-0 items-center gap-2 border-b border-hairline/40 px-3 py-2 text-ink-secondary">
           <Search size={14} aria-hidden="true" />
-          <input ref={input} value={search} onChange={(event) => setSearch(event.target.value)} aria-label={t("data.filter.searchColumns")} placeholder={t("data.filter.searchColumns")}
+          <input {...searchGuard} ref={input} name="data-columns-filter" value={search} onChange={(event) => setSearch(event.target.value)} aria-label={t("data.filter.searchColumns")} placeholder={t("data.filter.searchColumns")}
             className="min-w-0 flex-1 bg-transparent text-xs text-ink outline-none placeholder:text-ink-tertiary" />
         </label>
         <div className="min-h-0 overflow-y-auto p-1">

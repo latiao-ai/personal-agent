@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 
 import type { ApprovalEngine } from "../approvals/engine.ts";
+import type { BotDispatcher } from "../gateway/engine.ts";
 import { createGatewayHost, type GatewayHost } from "../gateway/host.ts";
 import type { GatewayThreadSink } from "../gateway/thread-sync.ts";
 import type { IsolationEngine } from "../isolation/engine.ts";
@@ -31,6 +32,7 @@ export interface PortalHostDeps {
   patrol: PatrolEngine;
   memorySkill: MemorySkillEngine;
   isolation: IsolationEngine;
+  dispatchToBot?: BotDispatcher;
   threadSink?: GatewayThreadSink;
   autoStartGateway?: boolean;
   onProvisionTenantBots?: (input: { tenantId: string; username: string; displayName: string; workDirRoot: string }) => void;
@@ -48,7 +50,11 @@ export function createPortalHost(dataDir: string, deps: PortalHostDeps): PortalH
     isolation: deps.isolation,
     onProvisionTenantBots: deps.onProvisionTenantBots,
   });
-  const gateway = createGatewayHost(dataDir, { portal: engine, threadSink: deps.threadSink });
+  const gateway = createGatewayHost(dataDir, {
+    portal: engine,
+    dispatchToBot: deps.dispatchToBot,
+    threadSink: deps.threadSink,
+  });
   const llmProxy = createLlmProxyHost({ vault: deps.approvals.vault, engine: engine.llmProxy });
   const portalRoutes = createPortalRoutes({ portal: engine, gateway: gateway.engine, onLocalLogout: deps.onLocalLogout });
 

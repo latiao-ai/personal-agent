@@ -1,4 +1,4 @@
-import type { CompanionBridge } from "@/components/PhoneSetupFlow";
+import type { CompanionBridge } from "@/lib/companion-types";
 
 // Its own module so the sidebar's phone button can read the phone's state without loading the setup flow and its QR code.
 export const companionBridge = (): CompanionBridge | null =>

@@ -262,8 +262,9 @@ export function savedState(entry: KeyEntry, config: ConfigStatus | null | undefi
 }
 
 /** With Azure, a custom endpoint, Fish Audio, Gemini or ElevenLabs chosen, Live calls do not use the OpenAI key the Live calls row points at, so that row is
- * hidden. */
-export function keyHidden(id: KeyId, config: ConfigStatus | null | undefined): boolean {
+ * hidden. In multi-tenant deployments, the platform-managed Composio project key is hidden from regular tenant users. */
+export function keyHidden(id: KeyId, config: ConfigStatus | null | undefined, options?: { tenantUser?: boolean }): boolean {
+  if (id === "composio" && options?.tenantUser) return true;
   const provider = config?.live?.provider;
   return id === "liveCalls" && (provider === "azure" || provider === "custom" || provider === "fish" || provider === "gemini" || provider === "elevenlabs");
 }

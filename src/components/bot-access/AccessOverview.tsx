@@ -5,6 +5,7 @@ import { sharedLevel, type BotAccess } from "../../../shared/bot-access";
 import { botOwner } from "../../../shared/bot-owner";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 import { type Bot } from "@/state/store";
 import { ownerOf, useTeamPeople, type TeamPeople, type TeamPerson } from "@/state/team-people";
 import { BotAvatar } from "../Avatar";
@@ -43,6 +44,9 @@ export function AccessOverview() {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [listing, setListing] = useState<Listing>("bot");
   const [query, setQuery] = useState("");
+  const searchGuard = useSearchInputGuard({
+    onKeyDown: (event) => { if (event.key === "Escape" && query) { event.preventDefault(); setQuery(""); } },
+  });
   const [sharingId, setSharingId] = useState<string | null>(null);
   const [personEmail, setPersonEmail] = useState<string | null>(null);
   const cameFrom = useRef<string | null>(null);
@@ -82,10 +86,9 @@ export function AccessOverview() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative min-w-[180px] flex-1">
             <Search size={14} aria-hidden="true" className="pointer-events-none absolute start-2.5 top-1/2 -translate-y-1/2 text-ink-secondary" />
-            <input type="search" value={query} data-access-search aria-label={t(listing === "bot" ? "botAccess.overview.searchBots" : "botAccess.overview.searchPeople")}
+            <input {...searchGuard} name="access-overview-filter" value={query} data-access-search aria-label={t(listing === "bot" ? "botAccess.overview.searchBots" : "botAccess.overview.searchPeople")}
               placeholder={t(listing === "bot" ? "botAccess.overview.searchBots" : "botAccess.overview.searchPeople")}
               onChange={(event) => setQuery(event.target.value)}
-              onKeyDown={(event) => { if (event.key === "Escape" && query) { event.preventDefault(); setQuery(""); } }}
               className="w-full rounded-lg border border-hairline/50 bg-transparent py-1.5 pe-2.5 ps-8 text-[13px] text-ink placeholder:text-ink-secondary focus:border-focus focus:outline-none" />
           </div>
           <div role="group" aria-label={t("botAccess.overview.listBy")} className="flex shrink-0 rounded-full bg-raised/70 p-0.5">

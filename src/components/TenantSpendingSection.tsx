@@ -68,6 +68,11 @@ export function TenantSpendingSection() {
 
   const usage = data?.usage ?? null;
   const spend = data?.spend ?? null;
+  const hasUnpricedUsage =
+    usage !== null &&
+    ((usage.todayTokens > 0 && usage.todayRevenue === 0) || (usage.monthTokens > 0 && usage.monthRevenue === 0));
+  const alignedMonthTokenCost = Math.max(spend?.tokenSpend.month ?? 0, usage?.monthRevenue ?? 0);
+  const alignedDayTokenCost = Math.max(spend?.tokenSpend.day ?? 0, usage?.todayRevenue ?? 0);
 
   return (
     <div data-tenant-spending="" className="flex flex-col gap-5">
@@ -108,18 +113,23 @@ export function TenantSpendingSection() {
               </div>
             </div>
           </div>
+          {hasUnpricedUsage && (
+            <p className="text-[12px] leading-relaxed text-ink-secondary">
+              当前模型单价为 0，因此费用显示为 0.0000 {usage.currency}。如需按量计费，请联系管理员在运营后台（/admin → 模型配置）设置输入/输出售价（元 / 1M token）。
+            </p>
+          )}
         </section>
       )}
 
       {spend && (
         <section className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5 rounded-xl border border-hairline bg-card p-4">
-            <div className="text-[13px] font-medium text-ink-secondary">模型 Token 预算</div>
+            <div className="text-[13px] font-medium text-ink-secondary">模型费用预算（{spend.currency}）</div>
             <div className="text-[17px] font-semibold tabular-nums text-ink">
-              本月 {spend.tokenSpend.month.toLocaleString()} / {spend.policy.tokenMonthly.toLocaleString()}
+              本月 {alignedMonthTokenCost.toFixed(2)} / {spend.policy.tokenMonthly.toLocaleString()}
             </div>
             <div className="text-[12px] tabular-nums text-ink-tertiary">
-              今日 {spend.tokenSpend.day.toLocaleString()} / 日上限 {spend.policy.tokenDaily.toLocaleString()}
+              今日 {alignedDayTokenCost.toFixed(2)} / 日上限 {spend.policy.tokenDaily.toLocaleString()} {spend.currency}
             </div>
           </div>
           <div className="space-y-1.5 rounded-xl border border-hairline bg-card p-4">

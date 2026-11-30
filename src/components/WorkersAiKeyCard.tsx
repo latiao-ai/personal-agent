@@ -96,13 +96,15 @@ export function WorkersAiKeyCard({ failureText }: { failureText: (result: { reas
           <SettingsField label={t("decider.workersAi.token")}>
             <input
               type="password"
+              autoComplete="new-password"
+              data-lpignore="true"
+              data-1p-ignore=""
               data-testid="workers-ai-token"
               value={token}
               onChange={(event) => { setVerdict(null); setError(null); setToken(event.target.value); }}
               onKeyDown={(event) => event.key === "Enter" && void save()}
               disabled={saving}
               placeholder={saved ? t("keys.replace") : t("decider.workersAi.tokenPlaceholder")}
-              autoComplete="off"
               spellCheck={false}
               className={SETTINGS_INPUT}
             />

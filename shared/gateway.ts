@@ -54,8 +54,11 @@ export interface GatewayLogEntry {
 export interface WeixinIlinkQrSession {
   sessionId: string;
   qrUrl: string;
-  status: "pending" | "confirmed" | "expired";
+  status: "pending" | "scanned" | "confirmed" | "expired";
   ilinkAccountId: string | null;
+  ilinkUserId?: string | null;
+  botId?: string | null;
+  autoBound?: boolean;
   createdAt: number;
   expiresAt: number;
   groupSupportNote: string;

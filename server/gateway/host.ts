@@ -12,13 +12,15 @@ export interface GatewayHost {
 /** Composes the resident multi-platform messaging gateway alongside the control-plane server. */
 export function createGatewayHost(
   dataDir: string,
-  deps: { portal: PortalEngine; dispatchToBot?: BotDispatcher; threadSink?: GatewayThreadSink },
+  deps: { portal: PortalEngine; dispatchToBot?: BotDispatcher; threadSink?: GatewayThreadSink; liveTransport?: boolean },
 ): GatewayHost {
+  const defaultLive = process.env.VITEST !== "true" && process.env.NODE_ENV !== "test";
   const engine = new ChannelGatewayEngine({
     dataDir,
     portal: deps.portal,
     dispatchToBot: deps.dispatchToBot,
     threadSink: deps.threadSink,
+    liveTransport: deps.liveTransport ?? defaultLive,
   });
   return {
     engine,

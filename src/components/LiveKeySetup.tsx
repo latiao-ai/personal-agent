@@ -69,7 +69,9 @@ export function LiveKeySetup({ onSaved, onSaving, locked = false, compact = fals
       <div className="text-[13px] leading-[1.45] text-ink-secondary">{liveDisclosure({ cloudHome: state.config?.cloudHome === true, azure, custom, fish, gemini, elevenlabs })}</div>
       <input
         type="password"
-        autoComplete="off"
+        autoComplete="new-password"
+        data-lpignore="true"
+        data-1p-ignore=""
         spellCheck={false}
         value={key}
         onChange={(event) => setKey(event.target.value)}

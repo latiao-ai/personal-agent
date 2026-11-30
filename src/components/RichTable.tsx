@@ -8,6 +8,7 @@ import { copyText } from "@/lib/copy-text";
 import { columnMinimums, fitsColumns } from "@/lib/table-fit";
 import { cn } from "@/lib/cn";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 
 export interface TableCell { text: string; content?: ReactNode; align?: TableAlign; vAlign?: "top" | "middle" | "bottom" }
 export type TableAlign = "left" | "center" | "right" | "start" | "end";
@@ -81,11 +82,12 @@ export function RichTable({ columns, rows, name = t("table.title"), expanded = f
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  const searchGuard = useSearchInputGuard();
   const status = copyState !== "idle" && <span role={copyState === "failed" ? "alert" : "status"} className="sr-only">{t(copyState === "failed" ? "table.copyFailed" : "table.copied")}</span>;
   const search = (className: string) => (
     <label className={className}>
       <Search size={13} aria-hidden="true" />
-      <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t("table.search")}
+      <input {...searchGuard} name="table-filter" value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t("table.search")}
         placeholder={t("table.search")} className="w-full min-w-0 bg-transparent py-1 text-xs text-ink outline-none placeholder:text-ink-tertiary focus-visible:ring-1 focus-visible:ring-accent" />
     </label>
   );

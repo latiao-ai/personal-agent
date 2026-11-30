@@ -8,7 +8,6 @@ import { useEffect, useRef, useState } from "react";
 
 import { openExternalLink } from "@/lib/app-links";
 import { t } from "@/lib/i18n";
-import { SITE_FRAME_SANDBOX } from "@/lib/published-apps";
 import { setWebPanels, useWebPanels } from "@/lib/web-panel-preferences";
 import { isAppOrigin, type PinnedChatPage, type WebPanel } from "@/lib/web-panels";
 import { api } from "@/state/api";
@@ -19,6 +18,7 @@ import { AppDocumentError, fetchAppDocument } from "./app/app-api";
 import { AppFrame, type AppFrameHandle } from "./app/AppFrame";
 import { AppPlaceholder } from "./app/AppChrome";
 
+const SITE_FRAME_SANDBOX = "allow-scripts allow-same-origin allow-forms allow-popups";
 const LOAD_TIMEOUT_MS = 10_000;
 
 export function WebPanelPage() {

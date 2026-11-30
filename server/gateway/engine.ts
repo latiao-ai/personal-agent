@@ -11,8 +11,10 @@ import type {
 } from "../../shared/gateway.ts";
 import { RelayDriver } from "../drivers/relay.ts";
 import type { PortalEngine } from "../portal/engine.ts";
-import { FeishuAdapter, WeComAdapter, WeixinAdapter } from "./adapters.ts";
+import { FeishuAdapter, WeComAdapter, WeixinAdapter, type SecretResolver } from "./adapters.ts";
+import type { FeishuConnectionFactory } from "./feishu-ws.ts";
 import { FeishuThreadSync, type GatewayThreadSink } from "./thread-sync.ts";
+import type { WeixinIlinkClient } from "./weixin-ilink.ts";
 
 export interface BotDispatchRequest {
   tenantId: string;
@@ -23,9 +25,20 @@ export interface BotDispatchRequest {
   senderId: string;
   userId: string;
   text: string;
+  threadId?: string;
+  userMessage?: unknown;
+  transcript?: Array<{ role: "user" | "assistant"; text: string }>;
+  system?: string;
 }
 
-export type BotDispatcher = (request: BotDispatchRequest) => Promise<string | null> | string | null;
+export interface BotDispatchHandledResult {
+  replyText: string | null;
+  handledThreadSync?: boolean;
+}
+
+export type BotDispatcher = (
+  request: BotDispatchRequest,
+) => Promise<string | null | BotDispatchHandledResult> | string | null | BotDispatchHandledResult;
 
 export interface ExternalConsumerConflict {
   processName: string;
@@ -39,6 +52,9 @@ export interface ChannelGatewayOptions {
   threadSink?: GatewayThreadSink;
   feishuAdapter?: FeishuAdapter;
   weixinAdapter?: WeixinAdapter;
+  liveTransport?: boolean;
+  ilinkClient?: WeixinIlinkClient;
+  feishuConnectionFactory?: FeishuConnectionFactory;
   detectExternalConsumers?: () => ExternalConsumerConflict[];
   now?: () => number;
 }
@@ -83,8 +99,32 @@ export class ChannelGatewayEngine {
   constructor(options: ChannelGatewayOptions) {
     this.portal = options.portal;
     this.now = options.now ?? Date.now;
-    this.feishu = options.feishuAdapter ?? new FeishuAdapter({ now: this.now });
-    this.weixin = options.weixinAdapter ?? new WeixinAdapter({ now: this.now });
+    const liveTransport = options.liveTransport ?? false;
+    const resolveSecret: SecretResolver = (tenantId, platform, platformAppId) => {
+      const secretKey =
+        platform === "feishu"
+          ? `channel:feishu:${platformAppId}:app_secret`
+          : `channel:weixin:${platformAppId}:ilink_token`;
+      return this.portal.approvals.vault.getSecret(tenantId, secretKey) ?? null;
+    };
+    this.feishu =
+      options.feishuAdapter ??
+      new FeishuAdapter({
+        now: this.now,
+        liveTransport,
+        resolveSecret,
+        connectionFactory: options.feishuConnectionFactory,
+        onLog: (level, eventType, message) => this.pushLog({ level, platform: "feishu", eventType, message }),
+      });
+    this.weixin =
+      options.weixinAdapter ??
+      new WeixinAdapter({
+        now: this.now,
+        liveTransport,
+        ilinkClient: options.ilinkClient,
+        resolveSecret,
+        onLog: (level, eventType, message) => this.pushLog({ level, platform: "weixin", eventType, message }),
+      });
     this.wecom = new WeComAdapter();
     this.detectExternalConsumers = options.detectExternalConsumers;
     this.dispatchToBot =
@@ -97,6 +137,8 @@ export class ChannelGatewayEngine {
         });
         const result = await driver.runTurn({
           text: req.text,
+          system: req.system,
+          transcript: req.transcript,
           chatId: req.chatId,
           senderId: req.senderId,
         });
@@ -268,8 +310,14 @@ export class ChannelGatewayEngine {
       return this.rejectEvent(message, "group_mention_required", "群聊未 @ 机器人，已忽略");
     }
 
-    // 3. Lookup active ChannelBinding by (platform, chatId).
-    const binding = this.portal.store.findActiveChannelBinding(message.platform, message.chatId);
+    // 3. Lookup active ChannelBinding by (platform, chatId), with wildcard fallback for personal WeChat iLink bots.
+    let binding = this.portal.store.findActiveChannelBinding(message.platform, message.chatId);
+    if (!binding && message.platform === "weixin") {
+      binding =
+        this.portal.store
+          .listActiveChannelBindingsByApp("weixin", message.appId)
+          .find((b) => b.chatId === "*") ?? null;
+    }
     if (!binding) {
       return this.rejectEvent(
         message,
@@ -359,36 +407,49 @@ export class ChannelGatewayEngine {
     }
 
     const adapter = message.platform === "feishu" ? this.feishu : this.weixin;
-    const isFeishuDm = message.platform === "feishu" && message.chatType === "p2p";
-    const threadId = isFeishuDm
-      ? this.threadSync.resolveOrCreateThread(binding.botId, message.senderId, message.chatId)
+    const effectiveBotId = this.threadSync.resolveBotId(binding.botId, binding.tenantId) ?? binding.botId;
+    const shouldSyncThread =
+      (message.platform === "feishu" || message.platform === "weixin") && message.chatType === "p2p";
+    const threadId = shouldSyncThread
+      ? this.threadSync.resolveOrCreateSharedThread(effectiveBotId, message.platform, message.senderId, message.chatId)
       : null;
 
     const executeTurn = async (): Promise<GatewayDispatchOutcome> => {
       const eventTime = message.rawTimestampMs ?? this.now();
+      const transcript = threadId ? this.threadSync.getTranscript(threadId, 20) : undefined;
+      const system = this.threadSync.getBotSystemPrompt(effectiveBotId) ?? undefined;
+      let userMessage: unknown;
       if (threadId) {
-        this.threadSync.appendUserMessage(threadId, {
+        userMessage = this.threadSync.appendUserMessage(threadId, {
           text: message.text,
-          source: "feishu",
+          source: message.platform,
           senderId: message.senderId,
           at: eventTime,
         });
-        this.threadSync.setThinking(binding.botId, threadId, true);
+        this.threadSync.setThinking(effectiveBotId, threadId, true);
       }
 
       try {
-        const replyText = await this.dispatchToBot({
+        const dispatchRaw = await this.dispatchToBot({
           tenantId: binding.tenantId,
-          botId: binding.botId,
+          botId: effectiveBotId,
           platform: message.platform,
           chatId: message.chatId,
           chatType: message.chatType,
           senderId: message.senderId,
           userId: resolvedUserId,
           text: message.text,
+          ...(threadId ? { threadId } : {}),
+          ...(userMessage !== undefined ? { userMessage } : {}),
+          ...(transcript && transcript.length > 0 ? { transcript } : {}),
+          ...(system ? { system } : {}),
         });
+        const replyText =
+          dispatchRaw && typeof dispatchRaw === "object" ? dispatchRaw.replyText : dispatchRaw;
+        const handledThreadSync =
+          Boolean(dispatchRaw && typeof dispatchRaw === "object" && dispatchRaw.handledThreadSync);
 
-        if (replyText && threadId) {
+        if (replyText && threadId && !handledThreadSync) {
           this.threadSync.appendAssistantMessage(threadId, {
             text: replyText,
             at: this.now(),
@@ -405,7 +466,7 @@ export class ChannelGatewayEngine {
         }
 
         if (threadId) {
-          this.threadSync.setThinking(binding.botId, threadId, false);
+          this.threadSync.setThinking(effectiveBotId, threadId, false);
         }
 
         this.routedCount += 1;
@@ -414,30 +475,33 @@ export class ChannelGatewayEngine {
           platform: message.platform,
           eventType: "message_routed",
           tenantId: binding.tenantId,
-          botId: binding.botId,
+          botId: effectiveBotId,
           chatId: message.chatId,
-          message: `消息 ${message.messageId} 已路由至 Bot ${binding.botId}（租户 ${binding.tenantId}）`,
+          message: `消息 ${message.messageId} 已路由至 Bot ${effectiveBotId}（租户 ${binding.tenantId}）`,
         });
 
         return {
           status: "routed",
           tenantId: binding.tenantId,
-          botId: binding.botId,
+          botId: effectiveBotId,
           ...(threadId ? { threadId } : {}),
           replyText: replyText ?? undefined,
         };
       } catch (err) {
         const detail = err instanceof Error ? err.message : String(err);
         if (threadId) {
-          this.threadSync.appendFailureMessage(threadId, { error: detail, at: this.now() });
-          this.threadSync.setThinking(binding.botId, threadId, false);
+          this.threadSync.appendFailureMessage(threadId, { error: detail, source: message.platform, at: this.now() });
+          this.threadSync.setThinking(effectiveBotId, threadId, false);
         }
+        const failureReply = detail.startsWith("gateway_bot_not_found:")
+          ? "当前绑定的 Bot 已不存在，请在 Web 端「设置 → 消息平台」中切换要绑定的 Bot。"
+          : FEISHU_FAILURE_REPLY;
         try {
           await adapter.sendReply({
             appId: binding.platformAppId,
             chatId: message.chatId,
             replyToMessageId: message.messageId,
-            text: FEISHU_FAILURE_REPLY,
+            text: failureReply,
           });
         } catch {
           // Best-effort failure notice to Feishu when the outbound send itself failed.
@@ -447,7 +511,7 @@ export class ChannelGatewayEngine {
           platform: message.platform,
           eventType: "message_failed",
           tenantId: binding.tenantId,
-          botId: binding.botId,
+          botId: effectiveBotId,
           chatId: message.chatId,
           message: `消息 ${message.messageId} 处理失败：${detail}`,
         });
@@ -455,7 +519,7 @@ export class ChannelGatewayEngine {
           status: "failed",
           reason: detail,
           tenantId: binding.tenantId,
-          botId: binding.botId,
+          botId: effectiveBotId,
           ...(threadId ? { threadId } : {}),
         };
       }

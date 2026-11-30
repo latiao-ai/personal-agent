@@ -473,6 +473,7 @@ function createIsolatedPortalFixture(options?: {
       path: url.pathname,
       method,
       url,
+      auth: { kind: "loopback" as const, scopes: ["admin", "client"] as const },
       json: (_res: ServerResponse, code: number, data: unknown) => {
         status = code;
         payload = (data ?? {}) as Record<string, unknown>;

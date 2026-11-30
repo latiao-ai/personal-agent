@@ -5,6 +5,7 @@ import { api } from "@/state/store";
 import { routineLineText } from "@/lib/activity-text";
 import { cn } from "@/lib/cn";
 import { intlLocale, t } from "@/lib/i18n";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 import { ACTIVITY_WHATS, activityQuery, describeEntry, formatValue, whoLabel, type ActivityEntry, type ActivityFilters, type ActivityWhat } from "@/lib/activity";
 import type { LocaleKey } from "@/locales";
 import { Select } from "./Select";
@@ -53,6 +54,7 @@ export function ActivityRow({ entry }: { entry: ActivityEntry }) {
 
 export function ActivitySection() {
   const [filters, setFilters] = useState<ActivityFilters>({ who: "", what: "all", from: "", to: "" });
+  const whoGuard = useSearchInputGuard();
   const [entries, setEntries] = useState<ActivityEntry[]>([]);
   const [total, setTotal] = useState(0);
   const [days, setDays] = useState<number | null>(null);
@@ -90,7 +92,7 @@ export function ActivitySection() {
         actions={<a href={`/api/admin-activity.csv${query}`} download className="ui-button ui-button-md rounded-full">{t("activity.export")}</a>}>
         <SettingsRows>
           <SettingRow title={t("activity.who")}>
-            <input value={filters.who} onChange={(e) => set({ who: e.target.value })} placeholder={t("activity.whoPlaceholder")} aria-label={t("activity.who")}
+            <input {...whoGuard} name="activity-who-filter" value={filters.who} onChange={(e) => set({ who: e.target.value })} placeholder={t("activity.whoPlaceholder")} aria-label={t("activity.who")}
               className={cn(SETTINGS_INLINE_INPUT, "w-[200px] text-left")} />
           </SettingRow>
           <SettingRow title={t("activity.what")}>
@@ -121,7 +123,7 @@ export function ActivitySection() {
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
           {t("activity.who")}
-          <input value={filters.who} onChange={(e) => set({ who: e.target.value })} placeholder={t("activity.whoPlaceholder")} className={cn(inputClass, "w-44")} />
+          <input {...whoGuard} name="activity-who-filter" value={filters.who} onChange={(e) => set({ who: e.target.value })} placeholder={t("activity.whoPlaceholder")} className={cn(inputClass, "w-44")} />
         </label>
         <label className="flex flex-col gap-1 text-[12px] text-ink-secondary">
           {t("activity.what")}

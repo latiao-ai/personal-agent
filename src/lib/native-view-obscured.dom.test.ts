@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { nativeViewOverlayIntersects } from "./local-vm-workspace";
+import { nativeViewOverlayIntersects } from "./native-view-obscured";
 import { useNativeViewObscured } from "./native-view-obscured";
 
 const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;

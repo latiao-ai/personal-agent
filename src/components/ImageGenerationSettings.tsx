@@ -365,13 +365,15 @@ function ProviderKeyCard({ provider, status }: { provider: ImageProvider; status
           </span>}>
             <input
               type="password"
+              autoComplete="new-password"
+              data-lpignore="true"
+              data-1p-ignore=""
               value={value}
               onChange={(event) => setValue(event.target.value)}
               onKeyDown={(event) => event.key === "Enter" && value.trim() && void saveKey(value.trim())}
               disabled={saving}
               placeholder={configured ? t("keys.replace") : t("keys.row.pasteKey")}
               aria-label={t((own ?? shared!).label)}
-              autoComplete="off"
               spellCheck={false}
               className={SETTINGS_INPUT}
             />

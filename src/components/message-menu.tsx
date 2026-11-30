@@ -1,10 +1,9 @@
-import { BookmarkPlus, Code, Copy, Eye, Pencil, Pin, PinOff, RefreshCw, Reply, Square, Volume2 } from "lucide-react";
+import { BookmarkPlus, Code, Copy, Eye, Pencil, Pin, PinOff, RefreshCw, Reply } from "lucide-react";
 import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { useContext } from "react";
 import type { ConfigStatus, Group, Message, useStore } from "@/state/store";
 import { ACTION_ICON, type MessageMenuItem } from "@/components/MessageActions";
-import { useSpeakAction } from "@/components/SpeakButton";
 import { openConversationDialog, TEAM_MEMORY_ITEM, TeamMemorySavesContext } from "@/components/conversation-share/conversation-share";
 
 export type PinAction = { pinned: boolean; onToggle: () => void; hint?: string };
@@ -54,10 +53,6 @@ export function useBotMessageMenu({
   botId,
   threadId,
   messageId,
-  voiceId,
-  tts,
-  localVoice,
-  canSpeak,
   viewRaw,
   onToggleRaw,
   onRegenerate,
@@ -69,28 +64,16 @@ export function useBotMessageMenu({
   threadId?: string;
   messageId: string;
   voiceId?: string;
-  tts: ConfigStatus["tts"];
-  localVoice: boolean;
-  canSpeak: boolean;
+  tts?: ConfigStatus["tts"];
+  localVoice?: boolean;
+  canSpeak?: boolean;
   viewRaw: boolean;
   onToggleRaw: () => void;
   onRegenerate?: () => void;
   pin?: PinAction;
 }): MessageMenuItem[] {
-  const speak = useSpeakAction({ text, botId, messageId, voiceId, tts, localVoice });
   const teamMemory = useTeamMemoryItem(text, messageId, botId, threadId);
   const items: MessageMenuItem[] = [];
-  // Once a voice is set up, Read this aloud is its own button in the hover bar; the menu keeps only the setup hint.
-  if (canSpeak && text && !speak.ready) {
-    items.push({
-      key: "speak",
-      icon: speak.mine ? <Square {...ACTION_ICON} /> : <Volume2 {...ACTION_ICON} />,
-      label: speak.mine ? t("chat.speak.stop") : t("chat.speak.read"),
-      title: speak.label,
-      disabled: !speak.ready,
-      onSelect: speak.toggle,
-    });
-  }
   if (text) {
     items.push({
       key: "raw",

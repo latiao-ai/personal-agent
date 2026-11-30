@@ -15,8 +15,19 @@ import {
   type EnvironmentDescriptor,
   type SessionState,
 } from "../lib/session";
-import { pairedDestination } from "../lib/phone-pairing";
 import { t } from "../lib/i18n";
+
+function pairedDestination(search: string): string {
+  const params = new URLSearchParams(search);
+  const next = params.get("next");
+  if (next && /^\/(?!\/)/.test(next) && !next.startsWith("/pair") && !/[\\\s]/.test(next)) return next;
+  const thread = params.get("thread");
+  if (thread === null) return "/";
+  const keep = new URLSearchParams({ thread });
+  const bot = params.get("bot");
+  if (bot !== null) keep.set("bot", bot);
+  return `/?${keep}`;
+}
 import { formatPairingCode, PAIRING_INPUT_PROBLEM_KEY, readPairingInput } from "../../shared/pairing-code";
 import { isPrivateHost } from "../../shared/private-host";
 import { serverFetch } from "../lib/relay-server";

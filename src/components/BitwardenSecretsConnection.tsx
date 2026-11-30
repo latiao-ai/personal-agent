@@ -84,7 +84,7 @@ export function BitwardenSecretsConnection({ status, disabled, team, onChange }:
               </SettingsField>
             )}
             <SettingsField label={t("settings.vault.bitwardenSecrets.token")} hint={t("settings.vault.bitwardenSecrets.note")}>
-              <input name="bitwardenSecretsToken" type="password" autoComplete="off" spellCheck={false} maxLength={1024} value={accessToken}
+              <input name="bitwardenSecretsToken" type="password" autoComplete="new-password" data-lpignore="true" data-1p-ignore="" spellCheck={false} maxLength={1024} value={accessToken}
                 onChange={(event) => setAccessToken(event.target.value)} disabled={busy !== null} className={SETTINGS_INPUT} />
             </SettingsField>
             {error && <p role="alert" className="text-[12px] leading-4 text-danger">{error}</p>}

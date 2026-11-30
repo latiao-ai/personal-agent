@@ -129,7 +129,6 @@ const { BotConversations } = await import("./bot-panel/Conversations");
 const { SettingsPage } = await import("./bot-panel/SettingsPage");
 const { LibraryTab } = await import("./bot-panel/LibraryTab");
 const { ApprovalChip } = await import("./ComposerPlusMenu");
-const { callMode, setCallMode } = await import("@/lib/call-mode");
 const { CloudBackendPicker } = await import("./CloudBackendPicker");
 const { CloudPreference } = await import("./bot-settings/AccessSection");
 const { ComputerTab, WherePage } = await import("./bot-panel/ComputerTab");
@@ -420,7 +419,7 @@ describe("the bot panel in Simple mode", () => {
     expect(shown(panel(makeBot(), "access"))).toEqual({ tab: "computer", page: undefined });
   });
 
-  it("shows no switch on any tab, and on Bot settings only Notifications and Bot API's: memory, upkeep, browser, record steps and Work until done live elsewhere", () => {
+  it("shows no switch on any tab, and on Bot settings only Bot API's: memory, upkeep, browser, record steps and Work until done live elsewhere", () => {
     const bot = makeBot();
     expect(switches(panel(bot).html)).toBe(0);
     expect(panel(bot).html).not.toContain('aria-label="Work until done"');
@@ -432,8 +431,8 @@ describe("the bot panel in Simple mode", () => {
     }
     click(find(panel(bot), "data-panel-gear"));
     const settings = panel(bot).html;
-    expect(switches(settings)).toBe(2);
-    expect(settings).toContain('aria-label="Notifications"');
+    expect(switches(settings)).toBe(1);
+    expect(settings).not.toContain('aria-label="Notifications"');
     expect(settings).toContain('aria-label="Let apps talk to this bot"');
   });
 });
@@ -807,17 +806,17 @@ describe("the Bot settings page", () => {
     expect(patch).toHaveBeenCalledExactlyOnceWith({ soul: description, description: first });
   });
 
-  it("holds Instructions, Before it acts, Backup AIs, Call mode, Reply style, Notifications, Apps, Job and Hide, with every title on one edge", () => {
+  it("holds Instructions, Before it acts, Backup AIs, Reply style, Apps, Job and Hide, with every title on one edge", () => {
     const rendered = settingsPage(makeBot({ defaultBot: {} }));
-    const order = ['data-panel-edit="soul"', 'data-panel-row="approval"', 'data-panel-row="backups"', 'data-panel-row="call-mode"', 'data-panel-row="reply-style"',
-      'data-panel-row="notifications"', 'data-panel-page="apps"', 'data-panel-row="job"', 'data-panel-row="default-bot-hide"']
+    const order = ['data-panel-edit="soul"', 'data-panel-row="approval"', 'data-panel-row="backups"', 'data-panel-row="reply-style"',
+      'data-panel-page="apps"', 'data-panel-row="job"', 'data-panel-row="default-bot-hide"']
       .map((marker) => rendered.html.indexOf(marker));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(switches(rendered.html)).toBe(2);
+    expect(switches(rendered.html)).toBe(1);
     expect(rendered.html).toContain('aria-label="Let apps talk to this bot"');
-    expect(rendered.html.match(/pl-\[38px\]/g)).toHaveLength(5);
-    for (const gone of ['data-panel-row="always-allow"', 'data-panel-row="slack"', 'data-panel-page="visibility"']) expect(rendered.html, gone).not.toContain(gone);
+    expect(rendered.html.match(/pl-\[38px\]/g)).toHaveLength(4);
+    for (const gone of ['data-panel-row="always-allow"', 'data-panel-row="slack"', 'data-panel-page="visibility"', 'data-panel-row="call-mode"', 'data-panel-row="notifications"']) expect(rendered.html, gone).not.toContain(gone);
   });
 
   it("lists what the bot may do without asking under Before it acts, each with a button that takes it off", () => {
@@ -838,23 +837,6 @@ describe("the Bot settings page", () => {
     style.onChange("conversational");
     expect(patch).toHaveBeenLastCalledWith({ replyStyle: "conversational" });
     expect(segment(settingsPage(makeBot({ replyStyle: "conversational" })), "data-reply-style").value).toBe("conversational");
-  });
-
-  it("turns this bot's notifications off and on, asking the system for permission only when turning them on", async () => {
-    const notify = await import("@/lib/notify");
-    const permission = vi.spyOn(notify, "requestNotificationPermission").mockResolvedValue("granted");
-    try {
-      const row = (bot: Bot) => find(settingsPage(bot), "data-panel-row", "notifications");
-      expect(row(makeBot()).props.checked).toBe(true);
-      (row(makeBot()).props.onChange as () => void)();
-      expect(patch).toHaveBeenLastCalledWith({ notifications: false });
-      expect(permission).not.toHaveBeenCalled();
-      (row(makeBot({ notifications: false })).props.onChange as () => void)();
-      expect(patch).toHaveBeenLastCalledWith({ notifications: true });
-      expect(permission).toHaveBeenCalledOnce();
-    } finally {
-      permission.mockRestore();
-    }
   });
 
   it("opens Who can see it for an owner or admin of a self-hosted web workspace, once its config is in, and for nobody on a team", () => {
@@ -885,14 +867,10 @@ describe("the Bot settings page", () => {
     expect(html.indexOf('data-panel-row="slack"')).toBeGreaterThan(html.indexOf('data-panel-row="job"'));
   });
 
-  it("says Sending on your behalf and app access live in Advanced mode, and opens them there", () => {
+  it("hides AdvancedSettingsRow when SIMPLE_ONLY is enabled", () => {
     const html = settingsPage(makeBot()).html;
-    expect(html).toContain('data-panel-row="advanced"');
-    expect(html).toContain("Sending on your behalf and app access are set there.");
-    expect(html.indexOf('data-panel-row="advanced"')).toBeGreaterThan(html.indexOf('data-panel-row="job"'));
-    click(find(capture(() => AdvancedSettingsRow()), "data-panel-row", "advanced"));
-    expect(fixture.setAdvanced).toHaveBeenCalledExactlyOnceWith(true);
-    expect(fixture.dispatch).toHaveBeenCalledExactlyOnceWith({ type: "toggleSettings", open: true, section: "permissions" });
+    expect(html).not.toContain('data-panel-row="advanced"');
+    expect(capture(() => AdvancedSettingsRow()).html).toBe("");
   });
 
   it("shows the first line of the instructions, or how to start, and edits them in place with Done", () => {
@@ -974,18 +952,6 @@ describe("the Bot settings page", () => {
     expect(choice).toMatchObject({ approvalMode: "full", providerName: "Claude", driverKind: "claudeAgent" });
     choice.onSelect("ask");
     expect(fixture.dispatch).toHaveBeenLastCalledWith({ type: "updateTask", botId: "scout", threadId: "thread-scout", patch: { approvalMode: "ask" } });
-  });
-
-  it("chooses the call mode, Take turns or Live", () => {
-    setCallMode("turns");
-    try {
-      const calls = segment(settingsPage(makeBot()), "data-call-mode");
-      expect(calls.options.map((option) => [option.value, option.label])).toEqual([["turns", "Take turns"], ["live", "Live"]]);
-      calls.onChange("live");
-      expect(callMode()).toBe("live");
-    } finally {
-      setCallMode("turns");
-    }
   });
 
   it("values the Apps row with the apps switched on, or None yet, and opens the apps page", () => {
@@ -1490,7 +1456,7 @@ describe("the bot settings dialog", () => {
     expect(ofType(rendered, BotPanel)).toBeUndefined();
     expect(rendered.html).not.toContain('id="bot-panel"');
     expect(rendered.html).toContain("Search settings");
-    for (const label of ["Overview", "Identity", "Soul", "Skills", "Memory", "Routines", "Access", "Model", "Permissions", "Voice &amp; alerts", "History", "Usage"]) {
+    for (const label of ["Overview", "Identity", "Soul", "Skills", "Memory", "Routines", "Access", "Model", "Permissions", "History", "Usage"]) {
       expect(rendered.html).toContain(`>${label}</span>`);
     }
     // The accordion keeps the Memory and Access sections, where the memory, upkeep, browser and record-steps switches live.

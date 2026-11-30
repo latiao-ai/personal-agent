@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 
 import { useCaptionChrome } from "@/components/DesktopCapabilities";
-import { useAppPreview } from "@/lib/app-preview";
 import { cn } from "@/lib/cn";
 import { closeFilePreview, useFilePreview, type FilePreview } from "@/lib/file-preview";
 import { t } from "@/lib/i18n";
@@ -15,10 +14,9 @@ import { FilePreviewContent } from "./HtmlFilePreview";
  * stay in reach while it is open. It gives way when another panel takes that side, and closes when the chat changes. */
 export function FilePreviewPanel({ threadId }: { threadId: string | undefined }) {
   const preview = useFilePreview();
-  const appPreview = useAppPreview();
   const roomPanel = useRoomPanel();
   const { state } = useStore();
-  const otherPanel = state.computerOpen || state.settingsOpen || state.inspectorOpen || state.activityOpen || appPreview !== null || roomPanel !== null;
+  const otherPanel = state.computerOpen || state.settingsOpen || state.inspectorOpen || state.activityOpen || roomPanel !== null;
   const hadOtherPanel = useRef(otherPanel);
   useEffect(() => {
     if (otherPanel && !hadOtherPanel.current) closeFilePreview();

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { NO_AUTOFILL_PASSWORD_PROPS, useSearchInputGuard } from "@/lib/search-input-guard";
 import {
   ArrowRight,
   CheckCircle2,
@@ -95,6 +96,7 @@ export function AdminUsersSection({
   const [busyUserId, setBusyUserId] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState("");
+  const searchGuard = useSearchInputGuard();
   const [statusFilter, setStatusFilter] = useState<"all" | "active" | "disabled">("all");
   const [roleFilter, setRoleFilter] = useState<"all" | UnifiedAccountRole>("all");
 
@@ -365,6 +367,7 @@ export function AdminUsersSection({
             <label className="space-y-1 text-[12px] text-ink-secondary">
               <span>初始密码（至少 6 位）</span>
               <input
+                {...NO_AUTOFILL_PASSWORD_PROPS}
                 required
                 minLength={6}
                 type="password"
@@ -469,6 +472,8 @@ export function AdminUsersSection({
                 aria-hidden="true"
               />
               <input
+                {...searchGuard}
+                name="admin-users-filter"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="搜索用户名、显示名或租户"
@@ -607,6 +612,7 @@ export function AdminUsersSection({
                 {resetTarget === u.id && (
                   <div className="flex gap-2 pt-1">
                     <input
+                      {...NO_AUTOFILL_PASSWORD_PROPS}
                       type="password"
                       minLength={6}
                       value={resetPassword}

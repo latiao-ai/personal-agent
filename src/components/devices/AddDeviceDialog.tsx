@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { QRCodeSVG } from "qrcode.react";
-import { Check, ChevronLeft, Cloud, Laptop, Loader2, Server, Smartphone } from "lucide-react";
+import { Check, ChevronLeft, Cloud, Laptop, Loader2, Server } from "lucide-react";
 import { productName } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { useCopyFeedback } from "@/lib/copy-text";
@@ -8,17 +7,36 @@ import { t } from "@/lib/i18n";
 import { readMembership } from "@/lib/membership";
 import { codeUntil } from "@/lib/pairing-time";
 import type { PrivateNetwork } from "@/lib/devices";
-import type { SessionState } from "@/lib/session";
+import { isOwnerOrAdmin, type SessionState } from "@/lib/session";
 import { readSharedSessionState } from "@/lib/shared-session";
 import { api } from "@/state/api";
 import { useStoreSelector } from "@/state/store-select";
-import { canPairDevices, computerLink, pairingBlockedReason, type PairingOffer } from "../ServerPairingCard";
 import { SettingsDialog } from "../settings/SettingsDialog";
-import { TeamPhoneCard } from "../TeamPhoneCard";
 import { networkLine } from "./device-words";
 import type { NetworkAction } from "./DeviceMap";
 
-export type AddKind = "phone" | "computer" | "server" | "cloud";
+export interface PairingOffer {
+  id: string;
+  code: string;
+  expiresAt: number;
+  url: string | null;
+  hint: string | null;
+}
+
+const canPairDevices = (state: SessionState | null): boolean => isOwnerOrAdmin(state);
+const pairingBlockedReason = (state: SessionState | null): "chat-only" | null =>
+  state?.kind === "session" && !state.scopes.includes("admin") ? "chat-only" : null;
+function computerLink(offer: Pick<PairingOffer, "url" | "code">, address: string | null): { link: string; address: string } | null {
+  const link = offer.url ?? (address ? `${address}/pair#code=${offer.code}` : null);
+  if (!link) return null;
+  try {
+    return { link, address: new URL(link).origin };
+  } catch {
+    return null;
+  }
+}
+
+export type AddKind = "computer" | "server" | "cloud";
 
 /** One copyable line to run on a new server: the sign-in a tunnel needs, then the server, in one go. */
 export const SERVER_COMMANDS = {
@@ -55,7 +73,7 @@ function Waiting({ connected }: { connected: string | null }) {
  * or an admin may make one, never a chat-only session, a team member or a place whose organization turned remote access
  * off. It watches the signed-in devices until one more appears, and cancels a code still unused when it closes.
  */
-export function PairCodePanel({ kind, address, onConnected }: { kind: "phone" | "computer"; address: string | null; onConnected: () => void }) {
+export function PairCodePanel({ kind, address, onConnected }: { kind: "computer"; address: string | null; onConnected: () => void }) {
   const config = useStoreSelector((state) => state.config);
   const [session, setSession] = useState<SessionState | null>(null);
   const [pairingCodes, setPairingCodes] = useState<boolean | null>(null);
@@ -125,10 +143,9 @@ export function PairCodePanel({ kind, address, onConnected }: { kind: "phone" | 
     if (unused) void api(`/api/auth/pairing/${encodeURIComponent(unused.id)}`, { method: "DELETE" }).catch(() => {});
   }, []);
 
-  const link = offer ? (kind === "computer" ? computerLink(offer, address) : offer.url ? { link: offer.url, address: "" } : null) : null;
+  const link = offer ? computerLink(offer, address) : null;
   const { state: copied, copy } = useCopyFeedback(link?.link ?? "");
 
-  if (session?.kind === "session" && session.team && config?.team?.name) return <TeamPhoneCard team={config.team.name} blocked={policyBlocked} />;
   if (session && !canPairDevices(session)) {
     return <p data-pair-blocked="" className="text-[13px] leading-[18px] text-ink-secondary">{t(pairingBlockedReason(session) === "chat-only" ? "remote.serverPairing.chatOnlyShort" : "devicesPage.addFlow.adminOnly")}</p>;
   }
@@ -144,15 +161,10 @@ export function PairCodePanel({ kind, address, onConnected }: { kind: "phone" | 
   }
   return (
     <div className="flex flex-col gap-4" data-pair-panel={kind}>
-      {kind === "phone" && offer.url && (
-        <div data-pair-qr="" className="self-center rounded-xl bg-white p-3 shadow-[inset_0_0_0_0.5px_var(--settings-edge)]">
-          <QRCodeSVG value={offer.url} size={176} level="M" bgColor="#ffffff" fgColor="#111111" />
-        </div>
-      )}
       <p className="text-[13px] leading-[18px] text-ink">
-        {kind === "phone" ? t("phone.code.installAndScan", { app: productName() }) : t("devicesPage.addFlow.computerPaste", { app: productName() })}
+        {t("devicesPage.addFlow.computerPaste", { app: productName() })}
       </p>
-      {kind === "computer" && link && (
+      {link && (
         <div className="flex min-w-0 items-center gap-2 rounded-lg bg-ink/[0.05] px-3 py-2">
           <code data-pair-link="" className="min-w-0 flex-1 select-text break-all font-mono text-[12px] leading-4 text-ink">{link.link}</code>
           <button type="button" onClick={copy} data-copy-link="" className="shrink-0 cursor-pointer text-[12px] font-medium leading-4 text-accent-text hover:underline">
@@ -200,7 +212,7 @@ function NetworkStep({ network, action, waiting }: { network: PrivateNetwork; ac
  * phone; a computer gets a link over the private network; a server gets the one line to run there and Connect to a
  * server for the link it prints; a Cloud opens Get a Cloud.
  */
-export function AddDeviceDialog({ here, cloud, network, networkAction, tailnetAddress, places, onClose, onPairPhone, onConnectServer, onGetCloud, onConnected, onCheck, checking = false, start = null }: {
+export function AddDeviceDialog({ here, cloud, network, networkAction, tailnetAddress, places, onClose, onConnectServer, onGetCloud, onConnected, onCheck, checking = false, start = null }: {
   /** This computer's own page in the desktop app. */
   here: boolean;
   network: PrivateNetwork | null;
@@ -212,7 +224,6 @@ export function AddDeviceDialog({ here, cloud, network, networkAction, tailnetAd
   /** The places this app has saved: one not there when the dialog opened is the server that just connected. */
   places: ReadonlyArray<{ id: string; name: string }>;
   onClose: () => void;
-  onPairPhone: (() => void) | null;
   onConnectServer: (() => void) | null;
   onGetCloud: (() => void) | null;
   onConnected: () => void;
@@ -224,7 +235,6 @@ export function AddDeviceDialog({ here, cloud, network, networkAction, tailnetAd
   const [kind, setKind] = useState<AddKind | null>(start);
   const [placesBefore] = useState(() => new Set(places.map((place) => place.id)));
   const choose = (next: AddKind) => {
-    if (next === "phone" && onPairPhone) { onPairPhone(); return; }
     if (next === "cloud" && onGetCloud) { onGetCloud(); return; }
     setKind(next);
   };
@@ -235,18 +245,16 @@ export function AddDeviceDialog({ here, cloud, network, networkAction, tailnetAd
   // On and shared, but nothing answers at the address yet: the step is to check again, never Add a computer again.
   const stepAction: NetworkAction | null = shared && !tailnetAddress ? (onCheck ? { label: t("remote.checkAgain"), run: onCheck, busy: checking } : null) : networkAction;
   const newServer = places.find((place) => !placesBefore.has(place.id))?.name ?? null;
-  const title = kind === "computer" ? t("devicesPage.add.computer") : kind === "server" ? t("devicesPage.add.server") : kind === "phone" ? t("devicesPage.add.phone") : t("devicesPage.add");
+  const title = kind === "computer" ? t("devicesPage.add.computer") : kind === "server" ? t("devicesPage.add.server") : t("devicesPage.add");
   return (
     <SettingsDialog title={title} onClose={onClose} footer={<button type="button" className={cn("ui-button", kind && "ui-button-primary")} onClick={onClose}>{t("devices.pair.done")}</button>}>
       <div className="flex flex-col gap-3" data-add-step={kind ?? "choose"}>
         {back}
         {!kind && <>
-          <Option kind="phone" icon={<Smartphone size={16} />} title={t("devicesPage.add.phone")} line={t("devicesPage.add.phoneLine", { app: productName() })} onChoose={choose} />
           <Option kind="computer" icon={<Laptop size={16} />} title={t("devicesPage.add.computer")} line={t("devicesPage.add.computerLine")} onChoose={choose} />
           <Option kind="server" icon={<Server size={16} />} title={t("devicesPage.add.server")} line={t("devicesPage.add.serverLine")} onChoose={choose} />
           {onGetCloud && <Option kind="cloud" icon={<Cloud size={16} />} title={t("devicesPage.add.cloud")} line={t("devicesPage.add.cloudLine")} onChoose={choose} />}
         </>}
-        {kind === "phone" && !here && <PairCodePanel kind="phone" address={null} onConnected={onConnected} />}
         {kind === "computer" && (cloud
           ? <p className="text-[13px] leading-[18px] text-ink-secondary">{t("devicesPage.addFlow.computerCloud", { app: productName() })}</p>
           : here && !networkReady

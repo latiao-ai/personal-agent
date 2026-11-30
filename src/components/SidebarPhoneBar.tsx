@@ -1,19 +1,24 @@
-import { FolderOpen, Hamburger, LayoutGrid, Puzzle, Rocket, Search, UsersRound, X, Zap } from "lucide-react";
+import { FolderOpen, Hamburger, LayoutGrid, Puzzle, Search, UsersRound, X, Zap } from "lucide-react";
 
 import { useCloudFilesReady } from "@/lib/cloud-files";
 import { t } from "@/lib/i18n";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 import { useStore } from "@/state/store";
 
 import { CloudRoomCard } from "./CloudRoomCard";
 import { CloudUsageCard } from "./CloudUsageMeter";
 import { useAutomationsNeedYou } from "./SidebarFooterNav";
 import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
-import { UpdateIndicator } from "./UpdateIndicator";
 
 /** The phone's bottom bar: a round button for the tools that are rows in the desktop sidebar, and a search pill. */
 export function SidebarPhoneBar({ query, onQuery }: { query: string; onQuery: (query: string) => void }) {
   const { state, dispatch } = useStore();
   const automationsNeedYou = useAutomationsNeedYou();
+  const searchGuard = useSearchInputGuard({
+    onKeyDown: (event) => {
+      if (event.key === "Escape") onQuery("");
+    },
+  });
   const filesReady = useCloudFilesReady();
   const items: SidebarMenuItem[] = [
     {
@@ -38,13 +43,6 @@ export function SidebarPhoneBar({ query, onQuery }: { query: string; onQuery: (q
       active: state.activeView === "files",
       onSelect: () => dispatch({ type: "showFiles" }),
     }] : []),
-    {
-      key: "published-apps",
-      label: t("sidebar.nav.publishedApps"),
-      icon: <Rocket size={18} />,
-      active: state.activeView === "published-apps",
-      onSelect: () => dispatch({ type: "showPublishedApps" }),
-    },
     {
       key: "apps",
       label: t("sidebar.nav.apps"),
@@ -80,9 +78,10 @@ export function SidebarPhoneBar({ query, onQuery }: { query: string; onQuery: (q
         <div className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-hairline bg-card pl-3.5 pr-1.5 text-ink-secondary focus-within:border-focus">
           <Search size={17} aria-hidden="true" className="shrink-0" />
           <input
+            {...searchGuard}
+            name="sidebar-phone-filter"
             value={query}
             onChange={(event) => onQuery(event.target.value)}
-            onKeyDown={(event) => event.key === "Escape" && onQuery("")}
             placeholder={t("sidebar.search")}
             aria-label={t("sidebar.searchAria")}
             enterKeyHint="search"
@@ -98,7 +97,6 @@ export function SidebarPhoneBar({ query, onQuery }: { query: string; onQuery: (q
               <X size={15} aria-hidden="true" />
             </button>
           )}
-          <UpdateIndicator />
         </div>
       </div>
     </div>

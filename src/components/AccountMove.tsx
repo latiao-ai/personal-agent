@@ -2,7 +2,7 @@
 // short segment in the account's name, a line by the account (above it in Simple, under the name in Advanced), a dot
 // on the avatar, and the move's own row at the top of the account menu. In the desktop app only, never in a browser.
 import { useSyncExternalStore } from "react";
-import { CloudAlert, CloudCheck, CloudUpload, Loader2, RefreshCw, Smartphone, X } from "lucide-react";
+import { CloudAlert, CloudCheck, CloudUpload, Loader2, RefreshCw, X } from "lucide-react";
 import type { CloudSendPageBridge } from "../../electron/cloud-send.mjs";
 import { MOVE_LINE } from "../../electron/cloud-send-parts.mjs";
 import { ipcErrorText, moveLine } from "@/lib/cloud-send";
@@ -35,7 +35,7 @@ function failingWhy(line: AccountMoveLine, unanswered: string | null): string {
 /** The move's rows at the top of the account menu. Failed: Try again, with why written under it (and in its tooltip),
  * and a spinner while it runs. On its way: one row, the progress in its tooltip. Done: what arrived, the
  * phone to pair, and Got it, which closes it for good. A row that does not retry opens My Cloud in Settings. */
-export function moveMenuItems(line: AccountMoveLine | null, { retrying = false, unanswered = null, onOpen, onRetry, onPairPhone, onClose }: {
+export function moveMenuItems(line: AccountMoveLine | null, { retrying = false, unanswered = null, onOpen, onRetry, onClose }: {
   retrying?: boolean;
   unanswered?: string | null;
   onOpen: () => void;
@@ -62,7 +62,6 @@ export function moveMenuItems(line: AccountMoveLine | null, { retrying = false, 
   if (line.kind === "sending") return [{ key: "cloud-move", label: accountMoveWords("sending", line.place)!, title: line.text, icon: <Loader2 size={16} className="animate-spin" />, onSelect: onOpen }];
   return [
     { key: "cloud-move", label: line.text, ...(line.extra.length ? { note: line.extra.join(" ") } : {}), wrap: true, icon: <CloudCheck size={16} />, onSelect: onOpen },
-    ...(line.phone && onPairPhone ? [{ key: "cloud-move-phone", label: t("cloudSend.move.phone"), icon: <Smartphone size={16} />, onSelect: onPairPhone }] : []),
     { key: "cloud-move-close", label: t("sidebar.account.moveDismiss"), icon: <X size={16} />, onSelect: onClose },
   ];
 }

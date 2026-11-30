@@ -17,7 +17,7 @@ import { installStandaloneEngine, standaloneAssetFor, standaloneCurrentVersion, 
 import { ENGINE_VERSIONS, LATEST, type EngineVersionPin } from "./engine-versions.ts";
 import { imageCopyTooOld, orderImageEngines, runningImageVersion } from "./image-engines.ts";
 import { liveCliCommands } from "./procs.ts";
-import { isNewerVersion } from "./update-check.ts";
+import { isNewerVersion } from "./image-engines.ts";
 
 export const ENGINE_UPDATE_START_DELAY_MS = 2 * 60_000;
 export const ENGINE_UPDATE_EVERY_MS = 24 * 60 * 60_000;

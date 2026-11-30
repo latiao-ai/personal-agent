@@ -10,7 +10,6 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { PAGE_MAX_BYTES, PAGE_MAX_FILES } from "../shared/published-page.ts";
 import { parseSkillMd, scanSkillText } from "../shared/skill-md.ts";
-import { DEFAULT_HOSTING_LIMITS } from "./host/included-hosting.ts";
 import { loadBundledSkills, selectBundledSkills } from "./skill-library.ts";
 import { workspaceLocationsPrompt } from "./workspace.ts";
 import { startFakeNetlify, type FakeNetlify } from "./testing/fake-netlify.ts";
@@ -118,7 +117,7 @@ describe("publish-to-netlify skill guide", () => {
     expect(included).toMatch(/use it first/);
     expect(included).toMatch(/no token card/);
     expect(included).toMatch(/needs no Netlify account/);
-    expect(included).toContain(`up to ${DEFAULT_HOSTING_LIMITS.maxBytes / 1024 / 1024} MB and ${DEFAULT_HOSTING_LIMITS.maxFiles} files an app, ${DEFAULT_HOSTING_LIMITS.maxFileBytes / 1024 / 1024} MB a file`);
+    expect(included).toContain("up to 25 MB and 500 files an app, 8 MB a file");
     expect(included).toMatch(/how many of the plan's apps are in use \("3 of 10"\)/);
     expect(included).toMatch(/public at once/);
     expect(included).toMatch(/show_html/);

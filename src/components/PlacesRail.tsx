@@ -13,6 +13,7 @@ import { Cloud, House, Laptop, Loader2, MoreHorizontal, Plus, Search, Server, Us
 import type { CloudSwatch } from "../../electron/cloud-list.mjs";
 import type { PlaceColorOutcome } from "../../electron/place-look.mjs";
 import { track } from "@/lib/analytics";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 import { cn } from "@/lib/cn";
 import { cloudColor, cloudColorFill } from "@/lib/cloud-look";
 import { activeLocale, t } from "@/lib/i18n";
@@ -361,12 +362,15 @@ function MorePlaces({ places, canPair, onOpen, onMenu, onClose }: { places: Rail
   const [query, setQuery] = useState("");
   const found = matchingPlaces(places, query);
   const search = t(places.some((place) => place.profile) ? "rail.searchAny" : "rail.search");
+  const searchGuard = useSearchInputGuard({
+    autoFocus: true,
+    onKeyDown: (event) => { if (event.key === "Enter" && found[0] && placeActs(found[0], canPair)) { onOpen(found[0]); onClose(); } },
+  });
   return <div role="dialog" aria-label={search} data-rail-more className={cn("absolute bottom-0 left-full z-50 ml-2 w-64", MENU_SHEET)}
     onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
     <label className="flex h-8 items-center gap-2 rounded-md bg-ink/[0.05] px-2">
       <Search size={14} aria-hidden="true" className="shrink-0 text-ink-secondary" />
-      <input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder={search} aria-label={search}
-        onKeyDown={(event) => { if (event.key === "Enter" && found[0] && placeActs(found[0], canPair)) { onOpen(found[0]); onClose(); } }}
+      <input {...searchGuard} autoFocus name="places-filter" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={search} aria-label={search}
         className="w-full bg-transparent text-[13px] text-ink outline-none placeholder:text-ink-tertiary" />
     </label>
     <ul className="max-h-72 overflow-y-auto">

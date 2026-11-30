@@ -48,7 +48,7 @@ function makeFakeStore(initialBots: Array<{ id: string; name: string; defaultBot
     },
     messages,
     bot(id: string) {
-      return bots.find((b) => b.id === id);
+      return bots.find((b) => b.id === id) ?? null;
     },
     createBot(profile = {}, opts = {}) {
       const id = opts.id ?? `bot_${bots.length + 1}`;
@@ -211,9 +211,9 @@ describe("tenant bot isolation: test sees legacy bots, new users get one empty i
         groups: [],
         bot: (id) => store.bot(id),
         group: () => undefined,
-        botByThread: (tid) => store.bots.find((b) => b.threadId === tid),
+        botByThread: (tid) => store.bots.find((b) => b.threadId === tid) ?? null,
         groupByThread: () => undefined,
-        patchGroup: () => undefined,
+        patchGroup: () => null,
       }),
       routines: () => null,
       team: false,

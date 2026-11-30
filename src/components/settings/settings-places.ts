@@ -11,7 +11,6 @@ const JUMPS: Record<NonNullable<SettingsIndexEntry["jump"]>, string> = {
   apps: "the Apps panel (Connect apps, at the bottom of the sidebar)",
   automations: "Automations, in the sidebar",
   bot: "a bot's own Settings (click the bot's name at the top of its chat)",
-  shortcuts: "the keyboard shortcut list (the menu under the person's name → Keyboard shortcuts)",
 };
 /** Pages shown under the place's own name, the account's or the app's, rather than a label of their own. */
 const IDENTITY_PAGE: Partial<Record<SettingsPage["id"], string>> = { overview: "(the place's own name, at the top)" };

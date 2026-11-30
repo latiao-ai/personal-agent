@@ -386,21 +386,6 @@ describe("independent bot threads", () => {
   });
 });
 
-describe("keyboard shortcuts dialog state", () => {
-  it("opens and closes without replacing bot settings navigation", () => {
-    expect(initialState.shortcutsOpen).toBe(false);
-    expect(initialState.botSettingsSection).toBe("overview");
-    expect(initialState.botSettingsExpandAccordion).toBe(false);
-    const state = { ...initialState, botSettingsSection: "soul" as const };
-    const opened = reducer(state, { type: "toggleShortcuts", open: true });
-    expect(opened.shortcutsOpen).toBe(true);
-    expect(opened.botSettingsSection).toBe("soul");
-    const closed = reducer(opened, { type: "toggleShortcuts" });
-    expect(closed.shortcutsOpen).toBe(false);
-    expect(closed.botSettingsSection).toBe("soul");
-  });
-});
-
 describe("Settings opened by the Cloud link", () => {
   it("marks only the link's own opening, counts each link, and clears on any other Settings navigation", () => {
     expect(initialState.appSettingsCloudLink).toBe(0);
@@ -413,19 +398,6 @@ describe("Settings opened by the Cloud link", () => {
     expect(reducer(opened, { type: "toggleAppSettings", open: false })).toMatchObject({ appSettingsOpen: false, appSettingsCloudLink: 0 });
     expect(reducer(opened, { type: "toggleAppSettings" }).appSettingsCloudLink).toBe(0);
     expect(reducer(initialState, { ...link, open: false }).appSettingsCloudLink).toBe(0);
-  });
-});
-
-describe("Settings opened on the phone pairing", () => {
-  it("counts each request, and clears on any other Settings navigation", () => {
-    expect(initialState.appSettingsPhonePairing).toBe(0);
-    const phone = { type: "toggleAppSettings", open: true, section: "companion", phonePairing: true } as const;
-    const opened = reducer(initialState, phone);
-    expect(opened).toMatchObject({ appSettingsOpen: true, appSettingsSection: "companion", appSettingsPhonePairing: 1 });
-    expect(reducer(opened, phone).appSettingsPhonePairing).toBe(2);
-    expect(reducer(opened, { type: "toggleAppSettings", open: true, section: "companion" }).appSettingsPhonePairing).toBe(0);
-    expect(reducer(opened, { type: "toggleAppSettings", open: false }).appSettingsPhonePairing).toBe(0);
-    expect(reducer(initialState, { ...phone, open: false }).appSettingsPhonePairing).toBe(0);
   });
 });
 
@@ -895,8 +867,8 @@ describe("notification routing", () => {
     });
 
     it("takes down what covers the chat, so the click is seen to land", () => {
-      const covered = { ...initialState, appSettingsOpen: true, shortcutsOpen: true, pluginsOpen: true };
-      expect(reducer(covered, { type: "revealThread", threadId: "t" })).toMatchObject({ appSettingsOpen: false, shortcutsOpen: false, pluginsOpen: false });
+      const covered = { ...initialState, appSettingsOpen: true, pluginsOpen: true };
+      expect(reducer(covered, { type: "revealThread", threadId: "t" })).toMatchObject({ appSettingsOpen: false, pluginsOpen: false });
     });
 
     it("selects the bot, switches the view to the thread and reveals its row", () => {
@@ -2600,12 +2572,6 @@ describe("live config frames", () => {
     mcp: { callTimeoutMinutes: 10 },
     localVm: { mode: "shared", maxInstances: 1 },
   };
-
-  it("keeps automatic recovery and its backup through live config refreshes", () => {
-    const automaticRecovery = { enabled: true, backup: { instanceId: "backup", model: "fixture-model" } };
-    expect(configStatusFromFrame({ ...baseFrame, automaticRecovery }).automaticRecovery).toEqual(automaticRecovery);
-    expect(configStatusFromFrame({ ...baseFrame, automaticRecovery: { enabled: false } }).automaticRecovery).toEqual({ enabled: false });
-  });
 
   it("keeps a Team Cloud's team through live config refreshes, so its people stay in the @ list", () => {
     const team = { id: "team-acme", name: "Acme", cloudPage: "https://cloud.example.test/cloud" };

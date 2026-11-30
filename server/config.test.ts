@@ -56,21 +56,6 @@ const reloaded = (patch: object, cfg: AppConfig = {}) =>
   changedInstanceIds(engineLaunches(instanceConfigs(cfg), {}), engineLaunches(instanceConfigs({ ...cfg, ...patch } as AppConfig), {}));
 
 describe("configuration boundaries", () => {
-  it("requires an explicit backup to opt into automatic recovery without reloading engines", () => {
-    expect(parseStoredConfig({}).automaticRecovery).toBeUndefined();
-    expect(parseConfigPatch({ automaticRecovery: { enabled: false } })).toEqual({ automaticRecovery: { enabled: false } });
-    const automaticRecovery = { enabled: true, backup: { instanceId: "codex", model: "backup", effort: "high" } };
-    expect(parseStoredConfig({ automaticRecovery }).automaticRecovery).toEqual(automaticRecovery);
-    expect(parseConfigPatch({ automaticRecovery }).automaticRecovery).toEqual(automaticRecovery);
-    expect(reloaded({ automaticRecovery })).toEqual([]);
-    const invalidSettings: JsonValue[] = [{ enabled: true }, { backup: { instanceId: "codex", model: "m" } },
-      { enabled: "true" }, { enabled: true, backup: { instanceId: "", model: "m" } },
-      { enabled: true, backup: { instanceId: "codex", model: "m", effort: "high", variant: "v" } },
-      { enabled: false, maxRetries: 2 }];
-    for (const invalid of invalidSettings) {
-      expect(() => parseConfigPatch({ automaticRecovery: invalid })).toThrow("automaticRecovery");
-    }
-  });
   it("accepts shared user context, including clearing, without reloading providers", () => {
     const profile = { aboutMe: "I prefer short answers.\nMy time zone is Europe/Berlin." };
     expect(parseConfigPatch({ profile })).toEqual({ profile });
@@ -143,14 +128,6 @@ describe("configuration boundaries", () => {
       expect(parseConfigPatch({ tts: { fishModel } }).tts).toEqual({ fishModel });
     }
     expect(() => parseConfigPatch({ tts: { fishModel: "s1" } })).toThrow("fishModel");
-  });
-
-  it("keeps how the person is heard and the language they speak, and refuses anything else", () => {
-    expect(parseConfigPatch({ tts: { hearWith: "elevenlabs", hearLanguage: " ES " } }).tts).toEqual({ hearWith: "elevenlabs", hearLanguage: "es" });
-    expect(parseConfigPatch({ tts: { hearWith: "device", hearLanguage: "" } }).tts).toEqual({ hearWith: "device", hearLanguage: "" });
-    expect(parseStoredConfig({ tts: { key: "el-own" } }).tts).toEqual({ key: "el-own" });
-    expect(() => parseConfigPatch({ tts: { hearWith: "fish" } })).toThrow("hearWith");
-    expect(() => parseConfigPatch({ tts: { hearLanguage: "english" } })).toThrow("hearLanguage");
   });
 
   it("defaults to what each host holds, and a saved number wins except over a plan's limit", () => {
@@ -1711,19 +1688,6 @@ describe("credential env preference", () => {
     });
     expect(() => parseConfigPatch({ onboarding: { hintsSeen: ["x".repeat(61)] } })).toThrow();
     expect(() => parseConfigPatch({ onboarding: { unknown: true } })).toThrow();
-  });
-
-  it("replaces automatic recovery atomically, clears an omitted backup and keeps unrelated settings", () => {
-    const backup = { instanceId: "codex", model: "backup", effort: "high" as const };
-    saveConfig({ automaticRecovery: { enabled: true, backup }, profile: { name: "Recovery fixture" } });
-    expect(loadConfig().automaticRecovery).toEqual({ enabled: true, backup });
-    saveConfig({ automaticRecovery: { enabled: true, backup: { instanceId: "claude", model: "other" } } });
-    expect(loadConfig().automaticRecovery).toEqual({ enabled: true, backup: { instanceId: "claude", model: "other" } });
-    expect(() => saveConfig({ automaticRecovery: { enabled: true } })).toThrow();
-    expect(loadConfig().automaticRecovery?.backup?.model).toBe("other");
-    saveConfig({ automaticRecovery: { enabled: false } });
-    expect(loadConfig().automaticRecovery).toEqual({ enabled: false });
-    expect(loadConfig().profile).toEqual({ name: "Recovery fixture" });
   });
 
   it("persists a context change without losing the other context preferences", () => {

@@ -4,6 +4,7 @@ import { engineDisplayName, isClaudeAccount, SIGN_IN_FAMILY_LABEL, signInFamily,
 import { modelOptionLabel } from "@/lib/model-label";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 import { InstanceProviderMark } from "./ProviderIcons";
 import { hasSavedApiKey, needsCli, needsSignIn } from "./EngineSetup";
 import { MENU_META, MENU_ROW } from "./menu-recipe";
@@ -79,11 +80,14 @@ export function FollowBotModelRow({ name, model, follows, onPick }: { name: stri
 }
 
 export function ModelSearch({ value, onChange, local }: { value: string; onChange: (value: string) => void; local: boolean }) {
+  const searchGuard = useSearchInputGuard();
   return (
     <div className="group/search flex h-9 shrink-0 items-center gap-2 border-b-[0.5px] border-ink/10 px-3.5">
       <Search size={16} className="shrink-0 text-ink-tertiary group-focus-within/search:text-ink-secondary" aria-hidden="true" />
       <input
+        {...searchGuard}
         data-menu-search
+        name="model-filter"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={t("model.search")}

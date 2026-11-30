@@ -91,7 +91,9 @@ export function OpenCodeProviderKeys() {
           disabled={busy}
           placeholder={t("keys.opencode.otherProviders.keyPlaceholder")}
           aria-label={t("keys.opencode.otherProviders.key")}
-          autoComplete="off"
+          autoComplete="new-password"
+          data-lpignore="true"
+          data-1p-ignore=""
           className={cn(KEY_FIELD, "w-auto min-w-[min(100%,10rem)] flex-1")}
         />
         <button type="button" onClick={add} disabled={busy || !name.trim() || !key.trim()} className="ui-button shrink-0">

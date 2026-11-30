@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { ChannelGatewayEngine } from "../gateway/engine.ts";
 import { WeixinAdapter } from "../gateway/adapters.ts";
 import { PortalError, type PortalEngine } from "../portal/engine.ts";
+import { handleAdminComposioRoute } from "./admin-composio.ts";
 import { handleAdminLlmRoute, handlePortalLlmRoute } from "./portal-llm.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
@@ -294,7 +295,7 @@ export interface PortalRouteDeps {
  * Customer Web Portal (`/api/portal/*`), and Admin Console (`/api/admin/*`).
  */
 export function createPortalRoutes({ portal, gateway, onLocalLogout }: PortalRouteDeps): RouteHandler {
-  return async ({ req, res, path, method, url, json, readBody }: RouteContext) => {
+  return async ({ req, res, path, method, url, auth, json, readBody }: RouteContext) => {
     const isUnifiedAuth = UNIFIED_AUTH_PATHS.has(path);
     if (!isUnifiedAuth && !path.startsWith("/api/portal/") && !path.startsWith("/api/admin/")) {
       return PASS;
@@ -592,7 +593,20 @@ export function createPortalRoutes({ portal, gateway, onLocalLogout }: PortalRou
         }
         const unbindMatch = /^\/api\/portal\/channels\/bindings\/([^/]+)$/.exec(path);
         if (unbindMatch && method === "DELETE") {
-          const binding = portal.unbindChannelBinding(session, decodeURIComponent(unbindMatch[1]!));
+          const bindingId = decodeURIComponent(unbindMatch[1]!);
+          if (url.searchParams.get("purge") === "true") {
+            return json(res, 200, portal.deleteChannelBinding(session, bindingId));
+          }
+          const binding = portal.unbindChannelBinding(session, bindingId);
+          return json(res, 200, { binding });
+        }
+        if (unbindMatch && method === "PATCH") {
+          const raw = (await readBody(req).catch(() => null)) as { botId?: unknown } | null;
+          const nextBotId = typeof raw?.botId === "string" ? raw.botId.trim() : "";
+          if (!nextBotId) {
+            return json(res, 400, { error: "invalid_bot_id", message: "请选择要绑定的 Bot" });
+          }
+          const binding = portal.rebindChannelBinding(session, decodeURIComponent(unbindMatch[1]!), nextBotId);
           return json(res, 200, { binding });
         }
 
@@ -618,7 +632,69 @@ export function createPortalRoutes({ portal, gateway, onLocalLogout }: PortalRou
           if (!gateway) {
             return json(res, 503, { error: "gateway_unavailable", message: "常驻网关未启动" });
           }
-          return json(res, 200, { qrSession: gateway.weixin.startIlinkQrLogin() });
+          const raw = (await readBody(req).catch(() => null)) as { botId?: unknown } | null;
+          const botId = typeof raw?.botId === "string" ? raw.botId.trim() : undefined;
+          try {
+            const qrSession = await gateway.weixin.startIlinkQrLoginLive({ botId });
+            return json(res, 200, { qrSession });
+          } catch (err) {
+            return json(res, 502, {
+              error: "ilink_qr_failed",
+              message: err instanceof Error ? err.message : "获取微信 iLink 二维码失败",
+            });
+          }
+        }
+        if (path === "/api/portal/channels/weixin/qr/status" && method === "GET") {
+          if (!gateway) {
+            return json(res, 503, { error: "gateway_unavailable", message: "常驻网关未启动" });
+          }
+          const sessionId = url.searchParams.get("sessionId")?.trim();
+          if (!sessionId) {
+            return json(res, 400, { error: "missing_session_id", message: "缺少 sessionId" });
+          }
+          try {
+            const polled = await gateway.weixin.pollIlinkQrStatus(sessionId);
+            if (!polled) {
+              return json(res, 404, { error: "qr_session_not_found", message: "扫码会话不存在或已过期" });
+            }
+            if (polled.needsAutoBind && polled.session.botId && polled.session.ilinkAccountId) {
+              const targetChatId = polled.session.ilinkUserId || "*";
+              if (polled.session.ilinkUserId) {
+                try {
+                  portal.bindWeixinIdentity(session, {
+                    weixinOpenId: polled.session.ilinkUserId,
+                    ilinkAccountId: polled.session.ilinkAccountId,
+                  });
+                } catch {
+                  // Ignore if this Weixin identity was already linked to the tenant.
+                }
+              }
+              const existing = portal.listChannelBindings(session).find(
+                (b) => b.platform === "weixin" && b.status === "active" && b.chatId === targetChatId,
+              );
+              if (existing) {
+                portal.unbindChannelBinding(session, existing.id);
+              }
+              portal.createChannelBinding(session, {
+                botId: polled.session.botId,
+                platform: "weixin",
+                platformAppId: polled.session.ilinkAccountId,
+                platformSecret: polled.botToken ?? undefined,
+                chatId: targetChatId,
+                chatType: "p2p",
+                label: `微信 (${polled.session.ilinkAccountId})`,
+                forceReplaceDuplicateCredential: true,
+              });
+              gateway.weixin.markIlinkQrAutoBound(sessionId);
+              polled.session.autoBound = true;
+            }
+            return json(res, 200, { qrSession: polled.session });
+          } catch (err) {
+            return json(res, 502, {
+              error: "ilink_qr_status_failed",
+              message: err instanceof Error ? err.message : "查询微信扫码状态失败",
+            });
+          }
         }
         if (path === "/api/portal/channels/weixin/qr/confirm" && method === "POST") {
           if (!gateway) {
@@ -662,7 +738,7 @@ export function createPortalRoutes({ portal, gateway, onLocalLogout }: PortalRou
         }
 
         const portalLlmRes = await handlePortalLlmRoute(
-          { req, res, path, method, url, json, readBody },
+          { req, res, path, method, url, auth, json, readBody },
           portal,
           session,
           requestedTenantId,
@@ -893,8 +969,15 @@ export function createPortalRoutes({ portal, gateway, onLocalLogout }: PortalRou
         });
       }
 
+      const adminComposioRes = await handleAdminComposioRoute(
+        { req, res, path, method, url, auth, json, readBody },
+        adminSession,
+        portal,
+      );
+      if (adminComposioRes !== PASS) return;
+
       const adminLlmRes = await handleAdminLlmRoute(
-        { req, res, path, method, url, json, readBody },
+        { req, res, path, method, url, auth, json, readBody },
         portal,
         adminSession,
       );

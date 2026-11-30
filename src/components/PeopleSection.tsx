@@ -7,13 +7,14 @@ import { t } from "@/lib/i18n";
 import { useCopyFeedback } from "@/lib/copy-text";
 import { formatUsd, hasFiniteCost } from "@/lib/usage";
 import { readMembership, type Membership } from "../lib/membership";
-import type { SessionState } from "../lib/session";
+import { isOwnerOrAdmin, type SessionState } from "../lib/session";
 import { readSharedSessionState } from "../lib/shared-session";
-import { canPairDevices } from "./ServerPairingCard";
 import { normalizeAccessEntry, withEntry, withoutEntry, type SignInLists } from "./SignInAccessCard";
 import { Card } from "./SettingsPrimitives";
 import { Select } from "./Select";
 import { serverFetch } from "@/lib/relay-server";
+
+const canPairDevices = (state: SessionState | null): boolean => isOwnerOrAdmin(state);
 
 export type Role = "admin" | "member";
 

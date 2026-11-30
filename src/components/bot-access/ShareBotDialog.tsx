@@ -6,6 +6,7 @@ import type { BotAccess, BotAccessLevel, GrantedLevel } from "../../../shared/bo
 import { botOwner } from "../../../shared/bot-owner";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 import { type Bot } from "@/state/store";
 import { mayChangeOwner, ownerChanged, ownerOf, useTeamPeople, type TeamPeople, type TeamPerson } from "@/state/team-people";
 import { MENU_SHEET } from "../menu-recipe";
@@ -229,21 +230,23 @@ function AddPerson({ team, access, owner, disabled, onAdd }: {
     if (!open) { setOpen(true); return; }
     if (matches.length) setActive((current + by + matches.length) % matches.length);
   };
+  const searchGuard = useSearchInputGuard({
+    onFocus: () => setOpen(true),
+    onBlur: () => setOpen(false),
+    onKeyDown: (event) => {
+      if (event.key === "ArrowDown") { event.preventDefault(); move(1); }
+      if (event.key === "ArrowUp") { event.preventDefault(); move(-1); }
+      if (event.key === "Enter" && showing) { event.preventDefault(); add(matches[current]!); }
+      if (event.key === "Escape" && open) { event.preventDefault(); setOpen(false); }
+    },
+  });
   return (
     <>
-      <input value={query} placeholder={t("botAccess.addPlaceholder")} aria-label={t("botAccess.addPlaceholder")}
+      <input {...searchGuard} name="share-bot-people-filter" value={query} placeholder={t("botAccess.addPlaceholder")} aria-label={t("botAccess.addPlaceholder")}
         role="combobox" aria-expanded={showing} aria-controls={listId} aria-autocomplete="list"
         aria-activedescendant={showing ? `${listId}-${current}` : undefined}
         onChange={(event) => { setQuery(event.target.value); setActive(0); setOpen(true); }}
         onClick={() => setOpen(true)}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowDown") { event.preventDefault(); move(1); }
-          if (event.key === "ArrowUp") { event.preventDefault(); move(-1); }
-          if (event.key === "Enter" && showing) { event.preventDefault(); add(matches[current]!); }
-          if (event.key === "Escape" && open) { event.preventDefault(); setOpen(false); }
-        }}
         className="w-full rounded-lg border border-hairline/50 bg-transparent px-3 py-2 text-[14px] text-ink placeholder:text-ink-secondary focus:border-focus focus:outline-none" />
       {open && (
         <ul ref={listRef} id={listId} role="listbox" onMouseDown={(event) => event.preventDefault()}

@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 
 import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
-import type { SessionState } from "../lib/session";
+import { isOwnerOrAdmin, type SessionState } from "../lib/session";
 import { readSharedSessionState } from "../lib/shared-session";
-import { canPairDevices } from "./ServerPairingCard";
 import { Card } from "./SettingsPrimitives";
+
+const canPairDevices = (state: SessionState | null): boolean => isOwnerOrAdmin(state);
 
 export interface SignInLists {
   admins: string[];

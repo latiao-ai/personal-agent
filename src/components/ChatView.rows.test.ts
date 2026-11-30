@@ -28,21 +28,6 @@ vi.mock("./ToolActivity", async (importOriginal) => ({
     return createElement("span", null, tool.name);
   },
 }));
-// The real button, run inside a counting component, so every render of it is counted.
-vi.mock("./SpeakButton", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./SpeakButton")>();
-  return {
-    ...actual,
-    SpeakButton: (props: Parameters<typeof actual.SpeakButton>[0]) => {
-      renders.speak++;
-      return actual.SpeakButton(props);
-    },
-    useSpeakAction: (args: Parameters<typeof actual.useSpeakAction>[0]) => {
-      renders.speak++;
-      return actual.useSpeakAction(args);
-    },
-  };
-});
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
   useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false } }, ready: true }),

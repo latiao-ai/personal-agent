@@ -10,6 +10,7 @@ import { ControlPlaneLlmProxy } from "../llm-proxy/engine.ts";
 import { LlmProxyStore } from "../llm-proxy/store.ts";
 import {
   createRelayProviderDriver,
+  isSimpleConversationalMessage,
   RELAY_INSTANCE_ID,
   RelayDriver,
   RelayDriverError,
@@ -503,5 +504,44 @@ describe("RelayDriver (add-relay-bot-driver Step 1)", () => {
     expect(store.getUsage("tenant_customer_a", today).outputTokens).toBe(50);
     expect(store.getUsage("tenant_default", today).inputTokens).toBe(0);
     await instance.dispose();
+  });
+
+  it("detects simple conversational greetings and adds tool-discipline hint when tools are passed", async () => {
+    expect(isSimpleConversationalMessage("你好‘")).toBe(true);
+    expect(isSimpleConversationalMessage("你好呀！")).toBe(true);
+    expect(isSimpleConversationalMessage("hello")).toBe(true);
+    expect(isSimpleConversationalMessage("帮我查询今天的订单")).toBe(false);
+    expect(isSimpleConversationalMessage("检查 MCP 服务器状态")).toBe(false);
+
+    let capturedMessages: Array<{ role: string; content: string }> = [];
+    const proxy = makeProxy(async (_url, init) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { messages: Array<{ role: string; content: string }> };
+      capturedMessages = body.messages;
+      return new Response(
+        JSON.stringify({
+          id: "cmpl_guard",
+          object: "chat.completion",
+          model: "deepseek-v4-1-flash",
+          choices: [{ index: 0, message: { role: "assistant", content: "你好！" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 },
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const driver = new RelayDriver({ proxy, tenantId: "tenant_a", botId: "bot_1" });
+    await driver.runTurn({
+      text: "你好",
+      system: "你是 Cosmo。",
+      tools: [
+        {
+          type: "function",
+          function: { name: "agents_skills_list", description: "list skills", parameters: { type: "object" } },
+        },
+      ],
+    });
+    expect(capturedMessages[0]?.role).toBe("system");
+    expect(capturedMessages[0]?.content).toContain("你是 Cosmo。");
+    expect(capturedMessages[0]?.content).toContain("工具调用原则");
   });
 });

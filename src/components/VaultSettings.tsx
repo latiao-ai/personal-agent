@@ -7,6 +7,7 @@ import { t } from "@/lib/i18n";
 import { productName } from "@/lib/brand";
 import { addLogin, changeLogin, connectOnePassword, deleteLogin, disconnectOnePassword, grantOnePasswordItem, grantVault, refreshOnePassword } from "@/lib/logins";
 import { relativeTime } from "@/lib/memory";
+import { NO_AUTOFILL_PASSWORD_PROPS, useSearchInputGuard } from "@/lib/search-input-guard";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
 import { deleteSecret, listVault } from "@/lib/vault";
 import { Segmented } from "./bot-panel/rows";
@@ -62,6 +63,7 @@ export function VaultSettings() {
   const [bitwardenSecrets, setBitwardenSecrets] = useState<BitwardenSecretsStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const searchGuard = useSearchInputGuard();
   const [filter, setFilter] = useState<Filter>("all");
   const [menu, setMenu] = useState(false);
   const [more, setMore] = useState(false);
@@ -249,7 +251,7 @@ export function VaultSettings() {
           <div className="flex flex-wrap items-center gap-3 px-4">
             {!member && <Segmented label={t("settings.vault.filter")} attr="data-vault-filter" value={filter} onChange={setFilter}
               options={[{ value: "all", label: t("settings.vault.filter.all") }, { value: "logins", label: t("settings.vault.filter.logins") }, { value: "secrets", label: t("settings.vault.filter.secrets") }]} />}
-            <input data-vault-search type="text" value={query} onChange={(event) => setQuery(event.target.value)} autoComplete="off" spellCheck={false}
+            <input {...searchGuard} data-vault-search name="vault-filter" value={query} onChange={(event) => setQuery(event.target.value)}
               placeholder={t("settings.vault.search")} aria-label={t("settings.vault.search")} className={`${SETTINGS_INPUT} ms-auto h-7 max-w-[200px]`} />
           </div>
         )}
@@ -455,7 +457,7 @@ function OnePasswordConnection({ status, disabled, bots, botNames, team, onChang
             <p className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.logins.onePassword.guide")}</p>
             {team && <p className="text-[13px] leading-[18px] text-ink-secondary">{t("settings.logins.onePassword.team")}</p>}
             <SettingsField label={t("settings.logins.onePassword.token")} hint={t("settings.logins.onePassword.note")}>
-              <input name="onePasswordToken" type="password" autoComplete="off" spellCheck={false} maxLength={8192} value={token}
+              <input {...NO_AUTOFILL_PASSWORD_PROPS} name="onePasswordToken" type="password" spellCheck={false} maxLength={8192} value={token}
                 onChange={(event) => setToken(event.target.value)} disabled={disabled || busy !== null} className={SETTINGS_INPUT} />
             </SettingsField>
             {error && <p role="alert" className="text-[12px] leading-4 text-danger">{error}</p>}

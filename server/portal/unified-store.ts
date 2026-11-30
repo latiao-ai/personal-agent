@@ -257,6 +257,18 @@ export class PortalUnifiedStore {
     return Number(res.changes) > 0;
   }
 
+  updateChannelBindingBot(id: string, botId: string, updatedAt: number): boolean {
+    const res = this.db
+      .prepare(`UPDATE channel_bindings SET bot_id = ?, updated_at = ? WHERE id = ?`)
+      .run(botId, updatedAt, id);
+    return Number(res.changes) > 0;
+  }
+
+  deleteChannelBinding(id: string): boolean {
+    const res = this.db.prepare(`DELETE FROM channel_bindings WHERE id = ?`).run(id);
+    return Number(res.changes) > 0;
+  }
+
   upsertFeishuIdentity(identity: UserIdentity): void {
     this.db
       .prepare(

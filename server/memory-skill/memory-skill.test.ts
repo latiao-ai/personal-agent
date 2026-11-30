@@ -565,7 +565,7 @@ describe("MVP5 add-memory-skill: three-tier memory, nightly dream, pollution def
         path: url.pathname,
         method,
         url,
-        json: (_res, code, data) => {
+        json: (_res: unknown, code: number, data: unknown) => {
           status = code;
           payload = data;
         },

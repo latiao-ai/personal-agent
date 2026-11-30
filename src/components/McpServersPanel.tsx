@@ -571,7 +571,7 @@ export function McpServersPanel({ embedded = false, hostedCards, hideHosted = fa
       </div>
       <div className="ps-[52px]">
       {"key" in app && !connected && servers !== null && <div className="mt-2 flex flex-col items-start gap-2">
-        <input type="password" value={keys[app.id] ?? ""} disabled={pending} autoComplete="off" spellCheck={false}
+        <input type="password" value={keys[app.id] ?? ""} disabled={pending} autoComplete="new-password" data-lpignore="true" data-1p-ignore="" spellCheck={false}
           aria-label={t("hostedMcp.keyLabel", { service: app.label })} placeholder={t("hostedMcp.keyPlaceholder", { service: app.label })}
           onChange={(event) => { const value = event.target.value; setKeys((current) => ({ ...current, [app.id]: value })); }}
           onKeyDown={(event) => { if (event.key === "Enter") void connectHosted(app); }}

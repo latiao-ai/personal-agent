@@ -335,7 +335,9 @@ export function KeyRow({
       disabled={busy === "saving"}
       placeholder={replacing ? t("keys.row.newKey") : t("keys.row.pasteKey")}
       aria-label={label}
-      autoComplete="off"
+      autoComplete="new-password"
+      data-lpignore="true"
+      data-1p-ignore=""
       spellCheck={false}
       className={KEY_FIELD}
     />

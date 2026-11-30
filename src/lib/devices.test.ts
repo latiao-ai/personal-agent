@@ -5,15 +5,11 @@ import { vpsServerId, type BotComputerRow } from "../../shared/bot-computers";
 import { withBots } from "./device-bots";
 import { buildDevices, groupByKind, kindFromLabel, nameKey, privateNetwork, type DeviceSources } from "./devices";
 import { setLocale } from "./i18n";
-import type { PublicPhone } from "./phones";
 
 const NOW = 1_800_000_000_000;
 const here = { name: "This computer", kind: "computer" as const, version: "0.1.180", desktop: true };
 const status = (id: string, over: Partial<ServerStatus> = {}): ServerStatus => ({ id, state: "connected", since: NOW, version: "0.1.180", behind: false, install: "npx", ...over });
 const phone = (id: string, name: string, over: Partial<PhoneDevice> = {}): PhoneDevice => ({ id, name, createdAt: NOW - 1e9, lastSeenAt: NOW - 3_600_000, cloudDesktopAccess: false, ...over });
-const app = (key: string, name: string, online = true): PublicPhone => ({
-  key, registration: { installId: key, name, platform: "ios", appVersion: "2.4.0", timeZone: "UTC", capabilities: {} }, registeredAt: NOW - 1e9, seen: NOW - 60_000, lastUsedAt: null, online, busy: false,
-});
 const places = (environments: NonNullable<DeviceSources["places"]>["environments"]): NonNullable<DeviceSources["places"]> =>
   ({ localOrigin: "http://127.0.0.1:8799", remote: false, packaged: true, activeId: "local", environments });
 const build = (over: Partial<DeviceSources>) => buildDevices({ here, now: NOW, ...over });
@@ -67,16 +63,6 @@ describe("the device list", () => {
     expect(b).toMatchObject({ status: "online", route: "tailscale" });
     expect(c).toMatchObject({ status: "offline", route: "relay", lastSeen: NOW - 3_600_000 });
     expect(c!.actions[0]).toEqual({ type: "remove", source: { type: "phone", id: "c" } });
-  });
-
-  it("joins a phone paired here and the same phone's apps into one device, removable from both", () => {
-    const devices = build({ companion: { devices: [phone("a", "Ada’s iPhone")], connectedDeviceIds: [] }, phoneApps: [app("k1", "ada's iphone"), app("k2", "Work Android", false)] });
-    expect(devices.map((device) => device.id)).toEqual(["here", "phone:a", "phone-app:k2"]);
-    const [, joined, other] = devices;
-    expect(joined).toMatchObject({ status: "online", version: "2.4.0" });
-    expect(joined!.sources).toEqual([{ type: "phone", id: "a" }, { type: "phone-app", id: "k1" }]);
-    expect(joined!.actions.filter((action) => action.type === "remove")).toHaveLength(2);
-    expect(other).toMatchObject({ status: "offline", route: "paired" });
   });
 
   it("joins a server reached over Tailscale and the same machine paired here under its host name", () => {

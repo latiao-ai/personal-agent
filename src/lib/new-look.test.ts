@@ -130,9 +130,9 @@ describe("with the switch put back", () => {
 });
 
 describe("Advanced mode back, as shipped", () => {
-  it("ships with the switch off", async () => {
+  it("ships with SIMPLE_ONLY enabled", async () => {
     vi.resetModules();
-    expect((await vi.importActual<typeof import("./simple-only")>("./simple-only")).SIMPLE_ONLY).toBe(false);
+    expect((await vi.importActual<typeof import("./simple-only")>("./simple-only")).SIMPLE_ONLY).toBe(true);
   });
 
   it.each(["due", "seen"])("puts a browser the move found on Advanced (%s) back on it once, with word that it is back, and keeps a later switch to Simple", async (look) => {

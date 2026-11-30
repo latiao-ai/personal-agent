@@ -2,7 +2,6 @@ import { serverTransport } from "../../electron/server-address.mjs";
 import { vpsServerId, type BotComputerState } from "../../shared/bot-computers";
 import type { ServerInstall, ServerStatus } from "../../electron/server-status.mjs";
 import type { CompanionState, PhoneDevice } from "./companion-types";
-import type { PublicPhone } from "./phones";
 
 /** What a device is, for its icon and its group on the map. `vm` is a bot's cloud desktop. */
 export type DeviceKind = "laptop" | "desktop" | "server" | "cloud" | "phone" | "vm";
@@ -31,7 +30,7 @@ export type DeviceAction =
   | { type: "pair-again"; placeId: string; address: string }
   | { type: "retry"; placeId: string }
   | { type: "copy-update"; install: ServerInstall | null }
-  | { type: "manage"; page: "phone" | "ai" | "desktops" | "app"; anchor?: string };
+  | { type: "manage"; page: "ai" | "desktops" | "app"; anchor?: string };
 
 export interface Device {
   /** Stable across reads: the first source's type and its own id there, never the name. */
@@ -98,7 +97,6 @@ export interface DeviceSources {
   /** The saved places this desktop lets use it, as `computerSharing.servers()` says. */
   lending?: ReadonlyArray<{ id: string; enabled: boolean }> | null;
   companion?: Pick<CompanionState, "devices" | "connectedDeviceIds" | "routes"> | null;
-  phoneApps?: readonly PublicPhone[] | null;
   sessions?: { sessions: readonly SignedInDevice[]; current: string | null } | null;
   lent?: readonly LentDevice[] | null;
   /** The servers bots reach over SSH: the SSH alias, and the name the person gave it. */
@@ -182,16 +180,7 @@ function fromPhone(device: PhoneDevice, connected: ReadonlySet<string>, routes: 
   return {
     id: `phone:${device.id}`, kind: "phone", name: device.name, status: now ? "online" : "offline", ...(now ? { live: true as const } : {}),
     route, routes: [route], lastSeen: device.lastSeenAt, sources: [{ type: "phone", id: device.id }], canRunBots: false, canHostComputer: false,
-    actions: [{ type: "remove", source: { type: "phone", id: device.id } }, { type: "manage", page: "phone", anchor: "paired" }],
-  };
-}
-
-function fromPhoneApp(phone: PublicPhone): Device {
-  return {
-    id: `phone-app:${phone.key}`, kind: "phone", name: phone.registration.name, status: phone.online ? "online" : "offline", ...(phone.online ? { live: true as const } : {}),
-    route: "paired", routes: ["paired"],
-    lastSeen: phone.seen, version: phone.registration.appVersion, sources: [{ type: "phone-app", id: phone.key }], canRunBots: false, canHostComputer: false,
-    actions: [{ type: "remove", source: { type: "phone-app", id: phone.key } }],
+    actions: [{ type: "remove", source: { type: "phone", id: device.id } }],
   };
 }
 
@@ -279,7 +268,6 @@ export function buildDevices(sources: DeviceSources): Device[] {
     });
   const connected = new Set(sources.companion?.connectedDeviceIds ?? []);
   const phones = (sources.companion?.devices ?? []).map((device) => fromPhone(device, connected, sources.companion?.routes));
-  const apps = (sources.phoneApps ?? []).map(fromPhoneApp);
   const remote: DeviceRoute = here.kind === "computer" ? (sources.companion?.routes?.tailscale?.on ? "tailscale" : "local") : here.kind === "server" ? "internet" : "cloud";
   // A Cloud lists only the devices that can manage it: its chat-only sessions are teammates' (ServerPairingCard's rule).
   const signedIn = (sources.sessions?.sessions ?? [])
@@ -287,7 +275,7 @@ export function buildDevices(sources: DeviceSources): Device[] {
     .map((session) => fromSession(session, remote, now));
   const lent = (sources.lent ?? []).filter((computer) => computer.lent).map((computer) => fromLent(computer, here.kind === "computer" || here.kind === "server" ? "paired" : "cloud"));
   const vps = (sources.vps ?? []).filter((server, index, all) => server.alias && all.findIndex((other) => other.alias === server.alias) === index).map(fromVps);
-  return [self, ...mergeAll([places, lent, phones, apps, signedIn, vps], aliases)];
+  return [self, ...mergeAll([places, lent, phones, signedIn, vps], aliases)];
 }
 
 /** The private network as the map draws it. `unknown`: not asked yet, since the app asks Tailscale only when told to. */

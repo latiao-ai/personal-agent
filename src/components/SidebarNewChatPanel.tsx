@@ -7,6 +7,7 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 import { BotAvatar } from "./Avatar";
 
 const MIN_BESIDE_WIDTH = 320;
@@ -54,6 +55,7 @@ export function SidebarNewChatPanel({
   const { state, dispatch } = useStore();
   const showThreads = useShowThreads();
   const [query, setQuery] = useState("");
+  const searchGuard = useSearchInputGuard({ autoFocus: true });
   const [cursor, setCursor] = useState(onNewBot ? 2 : 1);
   const [place, setPlace] = useState(() => newChatPanelPlacement(null, typeof window === "undefined" ? 0 : window.innerWidth));
   const [maxHeight, setMaxHeight] = useState(() => newChatPanelMaxHeight(typeof window === "undefined" ? 0 : window.innerHeight));
@@ -147,7 +149,9 @@ export function SidebarNewChatPanel({
       )}>
         <label htmlFor="new-chat-to" className="shrink-0 text-[14px] text-ink-secondary">{t("sidebar.newChat.to")}</label>
         <input
+          {...searchGuard}
           id="new-chat-to"
+          name="new-chat-filter"
           autoFocus
           dir="auto"
           value={query}
@@ -155,8 +159,6 @@ export function SidebarNewChatPanel({
           placeholder={t("sidebar.newChat.placeholder")}
           aria-label={t("sidebar.newChat.placeholder")}
           aria-controls="new-chat-bots"
-          autoComplete="off"
-          spellCheck={false}
           className="h-7 min-w-0 flex-1 bg-transparent text-[14px] text-ink placeholder:text-ink-secondary focus:outline-none"
         />
         <button

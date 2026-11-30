@@ -11,6 +11,7 @@ import { COMPACT_BUBBLE } from "@/lib/compact-chip";
 import { formatTaskTokens, headlineTokens, usageDetail } from "@/lib/usage";
 import { nextRename } from "@/lib/rename";
 import { imeComposing } from "@/lib/send-key";
+import { useSearchInputGuard } from "@/lib/search-input-guard";
 import { FolderIcon, NewThreadButton } from "./BotProjects";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { attentionJumpAction, attentionOwnerName, AttentionThreadRows, crossBotAttentionThreads, threadsWhenTreeHidden, type AttentionThread } from "./SidebarBotActivity";
@@ -217,6 +218,27 @@ function ConversationTaskPicker({
     !attentionNeedle || entry.task.title.toLowerCase().includes(attentionNeedle) || attentionOwnerName(entry).toLowerCase().includes(attentionNeedle));
   const looking = query.trim();
   const results = [...attentionRows.map((entry) => ({ kind: "attention" as const, entry })), ...visible.map((task) => ({ kind: "task" as const, task }))];
+  const taskSearchGuard = useSearchInputGuard({
+    autoFocus: true,
+    onKeyDown: (e) => {
+      if (imeComposing(e.nativeEvent)) { e.stopPropagation(); return; }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        if (looking) setQuery("");
+        else closeMenu();
+        return;
+      }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        const first = results[0];
+        if (!first) return;
+        if (first.kind === "attention") onAttentionJump?.(first.entry);
+        else if (first.task.threadId !== threadId) onSwitch(first.task.threadId);
+        closeMenu();
+      }
+    },
+  });
 
   return (
     <div className="relative" ref={ref}>
@@ -253,29 +275,13 @@ function ConversationTaskPicker({
             <div className="flex items-center gap-2 rounded-md bg-ink/[0.05] px-2 py-1.5 focus-within:ring-2 focus-within:ring-focus/60">
               <Search size={14} className="shrink-0 text-ink-secondary" />
               <input
+                {...taskSearchGuard}
                 autoFocus
+                name="task-picker-filter"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onClick={(e) => e.stopPropagation()}
                 onMouseDown={(e) => e.stopPropagation()}
-                onKeyDown={(e) => {
-                  if (imeComposing(e.nativeEvent)) { e.stopPropagation(); return; }
-                  if (e.key === "Escape") {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    if (looking) setQuery("");
-                    else closeMenu();
-                    return;
-                  }
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    const first = results[0];
-                    if (!first) return;
-                    if (first.kind === "attention") onAttentionJump?.(first.entry);
-                    else if (first.task.threadId !== threadId) onSwitch(first.task.threadId);
-                    closeMenu();
-                  }
-                }}
                 placeholder={t("task.search")}
                 aria-label={t("task.search")}
                 className="w-full bg-transparent text-[13px] text-ink placeholder:text-ink-tertiary focus:outline-none"

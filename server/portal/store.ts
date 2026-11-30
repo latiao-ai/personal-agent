@@ -777,6 +777,8 @@ export class PortalStore {
   listActiveChannelBindingsByApp(platform: ChannelPlatform, platformAppId: string): ChannelBinding[] { return this.unified.listActiveChannelBindingsByApp(platform, platformAppId); }
   listChannelBindings(filter?: { tenantId?: string; botId?: string; status?: ChannelBindingStatus }): ChannelBinding[] { return this.unified.listChannelBindings(filter); }
   setChannelBindingStatus(id: string, status: ChannelBindingStatus, updatedAt: number): boolean { return this.unified.setChannelBindingStatus(id, status, updatedAt); }
+  updateChannelBindingBot(id: string, botId: string, updatedAt: number): boolean { return this.unified.updateChannelBindingBot(id, botId, updatedAt); }
+  deleteChannelBinding(id: string): boolean { return this.unified.deleteChannelBinding(id); }
   upsertFeishuIdentity(identity: UserIdentity): void { this.unified.upsertFeishuIdentity(identity); }
   findFeishuIdentity(tenantId: string, feishuOpenId: string): UserIdentity | null { return this.unified.findFeishuIdentity(tenantId, feishuOpenId); }
   listFeishuIdentities(tenantId: string): UserIdentity[] { return this.unified.listFeishuIdentities(tenantId); }

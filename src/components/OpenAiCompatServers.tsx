@@ -202,7 +202,7 @@ function AddedServers({ servers }: { servers: ReturnType<typeof addedServers> })
               <label className={EDIT_LABEL}>
                 {t("apiInstances.key")}
                 <input type="password" value={editKey} onChange={(e) => setEditKey(e.target.value)} placeholder={t("apiInstances.keepKey")}
-                  aria-label={t("apiInstances.keyFor", { name: server.displayName })} autoComplete="off" disabled={busy !== null} className={INPUT} />
+                  aria-label={t("apiInstances.keyFor", { name: server.displayName })} autoComplete="new-password" data-lpignore="true" data-1p-ignore="" disabled={busy !== null} className={INPUT} />
               </label>
               {needsKey && <p className="text-[12px] leading-4 text-ink-secondary">{t("apiInstances.newHostKey")}</p>}
               <input value={editText} onChange={(e) => setEditText(e.target.value)} placeholder={t("apiInstances.models")}
@@ -254,7 +254,7 @@ function AddedServers({ servers }: { servers: ReturnType<typeof addedServers> })
         <input type="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://api.example.com/v1" aria-label={t("apiInstances.url")}
           spellCheck={false} disabled={busy !== null} className={INPUT} />
         <input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder={t("apiInstances.key")} aria-label={t("apiInstances.key")}
-          autoComplete="off" disabled={busy !== null} className={INPUT} />
+          autoComplete="new-password" data-lpignore="true" data-1p-ignore="" disabled={busy !== null} className={INPUT} />
         <input value={models} onChange={(e) => setModels(e.target.value)} placeholder={t("apiInstances.models")} aria-label={t("apiInstances.models")}
           spellCheck={false} disabled={busy !== null} className={INPUT} />
         <p className="text-[12px] leading-4 text-ink-secondary">{t("apiInstances.modelsHint")}</p>
@@ -345,7 +345,9 @@ export function LmStudioServer({ heading = true }: { heading?: boolean } = {}) {
           onChange={(event) => setToken(event.target.value)}
           placeholder={t("lmStudio.token")}
           aria-label={t("lmStudio.token")}
-          autoComplete="off"
+          autoComplete="new-password"
+          data-lpignore="true"
+          data-1p-ignore=""
           disabled={busy}
           className={INPUT}
         />
@@ -394,7 +396,7 @@ export function GeminiServer() {
       <a href={GEMINI_KEY_URL} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-[12px] leading-4 text-accent-text hover:underline">{t("geminiServer.getKey")}</a>
       <div className="mt-2 flex flex-col gap-1.5">
         <input type="password" value={key} onChange={(event) => setKey(event.target.value)} placeholder={t("geminiServer.key")} aria-label={t("geminiServer.key")}
-          autoComplete="off" disabled={busy} className={INPUT} />
+          autoComplete="new-password" data-lpignore="true" data-1p-ignore="" disabled={busy} className={INPUT} />
         <button type="button" onClick={add} disabled={busy || !key.trim()} className="ui-button self-end">
           {busy ? t("apiInstances.adding") : t("geminiServer.add")}
         </button>

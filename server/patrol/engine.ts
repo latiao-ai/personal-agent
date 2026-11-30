@@ -450,7 +450,7 @@ export class PatrolEngine {
           const isInventory = finding.evidence.kind === "inventory_low";
           const toolName = isInventory ? "procurement_create_restock_order" : "order_follow_up_fulfillment";
           const ticketSource = isInventory ? "inventory_change" : "new_order";
-          const businessCost = isInventory
+          const businessCost = finding.evidence.kind === "inventory_low"
             ? Math.max(100, finding.evidence.shortage * 20)
             : 0;
           const actionCategory = isInventory ? "high_risk_spend" : "outward_message";

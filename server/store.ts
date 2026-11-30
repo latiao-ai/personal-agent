@@ -1716,10 +1716,6 @@ export class Store {
         if (needsAsk(bot)) { Object.assign(patch, structuredClone(askNow)); botAsk = true; }
         patch.modelSelection = structuredClone(replacement);
       }
-      if (bot.fallback?.some(retired)) {
-        const kept = bot.fallback.filter(candidate => !retired(candidate));
-        patch.fallback = kept.length ? kept : undefined;
-      }
       if (touches(bot.resumeCursors)) patch.resumeCursors = without(bot.resumeCursors);
       const computer = patch.computer ?? bot.computer;
       const cloudAfterMove = (pin: TaskRecord["surface"], pinSource: TaskRecord["surfaceSource"]): Pick<ComputerEngineMove, "cloud" | "noComputer"> => {

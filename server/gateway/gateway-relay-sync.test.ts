@@ -10,7 +10,7 @@ import { createPatrolHost } from "../patrol/host.ts";
 import { ControlPlaneLlmProxy } from "../llm-proxy/engine.ts";
 import { PortalEngine } from "../portal/engine.ts";
 import { createTicketHost } from "../tickets/host.ts";
-import { FeishuAdapter } from "./adapters.ts";
+import { FeishuAdapter, WeixinAdapter } from "./adapters.ts";
 import { ChannelGatewayEngine } from "./engine.ts";
 import type { GatewayThreadSink } from "./thread-sync.ts";
 
@@ -312,6 +312,183 @@ describe("add-relay-bot-driver Steps 4 & 6: Feishu gateway RelayDriver dispatch 
     expect(msgs.some((m) => m.role === "user" && m.source === "feishu")).toBe(true);
     expect(msgs.some((m) => m.role === "failure")).toBe(true);
     expect(feishuReplies.at(-1)?.text).toBe("处理失败，请重试");
+
+    await gateway.stop();
+  });
+
+  it("shares one Web UI thread across Web UI and Weixin DM, passing prior transcript and bot persona", async () => {
+    const tickets = createTicketHost(tmpDir);
+    const approvals = createApprovalHost(tmpDir);
+    const patrol = createPatrolHost(tmpDir, { tickets: tickets.engine, approvals: approvals.engine });
+    const memorySkill = createMemorySkillHost(tmpDir);
+    const isolation = createIsolationHost(tmpDir, { memorySkill: memorySkill.engine, vault: approvals.engine.vault });
+    const receivedRequests: Array<Array<{ role: string; content: string }>> = [];
+    const llmProxy = new ControlPlaneLlmProxy({
+      vault: approvals.engine.vault,
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { messages: Array<{ role: string; content: string }> };
+        receivedRequests.push(body.messages);
+        const lastUser = body.messages.at(-1)?.content ?? "";
+        return new Response(
+          JSON.stringify({
+            id: `cmpl_wx_${receivedRequests.length}`,
+            object: "chat.completion",
+            model: "deepseek-v4-1-flash",
+            choices: [{ index: 0, message: { role: "assistant", content: `已收到:${lastUser}` }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 12, completion_tokens: 8, total_tokens: 20 },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      },
+    });
+    const portal = new PortalEngine({
+      dbPath: join(tmpDir, "portal-wx.sqlite"),
+      tickets: tickets.engine,
+      approvals: approvals.engine,
+      patrol: patrol.engine,
+      memorySkill: memorySkill.engine,
+      isolation: isolation.engine,
+      llmProxy,
+      autoBootstrapLlmEnv: false,
+      bootstrapAdmin: { username: "admin", password: "AdminPassword#1" },
+    });
+    llmProxy.registerProvider({
+      id: "deepseek-main",
+      name: "DeepSeek Relay",
+      baseUrl: "https://relay.example.test/v1",
+      apiKey: "sk-relay-secret",
+      defaultModel: "deepseek-v4-1-flash",
+      fastModel: "deepseek-v4-1-flash",
+      priority: 1,
+      enabled: true,
+    });
+
+    const sharedThreadId = "thread_web_primary_cosmo";
+    const sharedMessages: RecordedThreadMessage[] = [
+      { role: "user", text: "我在网页端刚说过我叫辣条", source: "web", at: 100 },
+      { role: "assistant", text: "好的，记住你叫辣条。", at: 101 },
+    ];
+    const weixinReplies: Array<{ chatId: string; text: string }> = [];
+    const weixinAdapter = new WeixinAdapter({
+      replySender: async (input) => {
+        weixinReplies.push({ chatId: input.chatId, text: input.text });
+      },
+    });
+    const threadSink: GatewayThreadSink = {
+      hasThread: (_botId, id) => id === sharedThreadId,
+      createThread: () => sharedThreadId,
+      resolveSharedThread: () => sharedThreadId,
+      getTranscript: () =>
+        sharedMessages
+          .filter((m) => m.role === "user" || m.role === "assistant")
+          .map((m) => ({ role: m.role as "user" | "assistant", text: m.text })),
+      getBotSystemPrompt: () => "你是 Cosmo，个人助理。",
+      appendUserMessage: (_threadId, input) => {
+        sharedMessages.push({ role: "user", text: input.text, source: input.source, at: input.at });
+      },
+      appendAssistantMessage: (_threadId, input) => {
+        sharedMessages.push({ role: "assistant", text: input.text, at: input.at });
+      },
+      appendFailureMessage: (_threadId, input) => {
+        sharedMessages.push({ role: "failure", text: input.error, at: input.at });
+      },
+    };
+
+    const gateway = new ChannelGatewayEngine({
+      dataDir: join(tmpDir, "gw-wx"),
+      portal,
+      threadSink,
+      weixinAdapter,
+    });
+    cleanupFns.push(
+      () => gateway.close(),
+      () => portal.close(),
+      () => isolation.close(),
+      () => memorySkill.close(),
+      () => patrol.close(),
+      () => approvals.close(),
+      () => tickets.close(),
+    );
+
+    const admin = portal.loginAdmin("admin", "AdminPassword#1").session;
+    const customer = portal.createPortalUserAsAdmin(admin, {
+      username: "wx_owner",
+      password: "UserPass#123",
+      role: "customer",
+      tenantId: "tenant_wx",
+      autoSwitchSession: true,
+    }).customerSession!.session;
+
+    portal.bindWeixinIdentity(customer, { weixinOpenId: "wx_user_001", ilinkAccountId: "ilink_app_1" });
+    portal.createChannelBinding(customer, {
+      botId: "bot_cosmo",
+      platform: "weixin",
+      platformAppId: "ilink_app_1",
+      platformSecret: "ilink_secret_1",
+      chatId: "*",
+      chatType: "p2p",
+      label: "个人微信",
+    });
+
+    await gateway.start();
+
+    const first = await gateway.handleInbound({
+      platform: "weixin",
+      eventId: "wx_evt_1",
+      messageId: "wx_msg_1",
+      appId: "ilink_app_1",
+      chatId: "wx_chat_001",
+      chatType: "p2p",
+      senderId: "wx_user_001",
+      text: "我刚才在网页上说我叫什么？",
+      mentionedBot: false,
+      rawTimestampMs: 200,
+    });
+    const second = await gateway.handleInbound({
+      platform: "weixin",
+      eventId: "wx_evt_2",
+      messageId: "wx_msg_2",
+      appId: "ilink_app_1",
+      chatId: "wx_chat_001",
+      chatType: "p2p",
+      senderId: "wx_user_001",
+      text: "你确定？",
+      mentionedBot: false,
+      rawTimestampMs: 300,
+    });
+
+    expect(first.status).toBe("routed");
+    expect(first.threadId).toBe(sharedThreadId);
+    expect(second.status).toBe("routed");
+    expect(second.threadId).toBe(sharedThreadId);
+
+    // First Weixin turn received Bot persona + prior Web UI messages as transcript
+    expect(receivedRequests[0]).toEqual([
+      { role: "system", content: "你是 Cosmo，个人助理。" },
+      { role: "user", content: "我在网页端刚说过我叫辣条" },
+      { role: "assistant", content: "好的，记住你叫辣条。" },
+      { role: "user", content: "我刚才在网页上说我叫什么？" },
+    ]);
+
+    // Second Weixin turn received both Web UI history and first Weixin turn
+    expect(receivedRequests[1]).toEqual([
+      { role: "system", content: "你是 Cosmo，个人助理。" },
+      { role: "user", content: "我在网页端刚说过我叫辣条" },
+      { role: "assistant", content: "好的，记住你叫辣条。" },
+      { role: "user", content: "我刚才在网页上说我叫什么？" },
+      { role: "assistant", content: "已收到:我刚才在网页上说我叫什么？" },
+      { role: "user", content: "你确定？" },
+    ]);
+
+    // Shared Web UI thread now contains both Weixin prompts (source: "weixin") and replies
+    expect(sharedMessages.filter((m) => m.source === "weixin").map((m) => m.text)).toEqual([
+      "我刚才在网页上说我叫什么？",
+      "你确定？",
+    ]);
+    expect(weixinReplies.map((r) => r.text)).toEqual([
+      "已收到:我刚才在网页上说我叫什么？",
+      "已收到:你确定？",
+    ]);
 
     await gateway.stop();
   });

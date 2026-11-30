@@ -147,6 +147,69 @@ function parseToolArgs(raw: string): Record<string, unknown> {
 
 const RAW_TOOL_CALL_TAG = /<tool_call>[\s\S]*?(?:<\/tool_call>|$)/gi;
 
+const RELAY_TOOL_DISCIPLINE_HINT =
+  "工具调用原则：仅在用户请求确实需要外部数据、文件/环境操作或特定能力时才调用工具；普通打招呼、闲聊、自我介绍或可直接回答的问题禁止调用任何工具，直接用自然语言回复。";
+
+const SIMPLE_CONVERSATIONAL_SET = new Set([
+  "你好",
+  "您好",
+  "你好呀",
+  "你好啊",
+  "你好吗",
+  "嗨",
+  "哈喽",
+  "早",
+  "早安",
+  "早上好",
+  "中午好",
+  "下午好",
+  "晚上好",
+  "晚安",
+  "在吗",
+  "在不在",
+  "你在吗",
+  "谢谢",
+  "感谢",
+  "好的",
+  "好",
+  "明白",
+  "收到",
+  "嗯",
+  "拜拜",
+  "再见",
+  "测试",
+  "你是谁",
+  "你叫什么",
+  "hi",
+  "hello",
+  "hey",
+  "yo",
+  "ok",
+  "okay",
+  "thanks",
+  "thank you",
+  "bye",
+  "good morning",
+  "good afternoon",
+  "good evening",
+  "good night",
+  "ping",
+  "test",
+]);
+
+/**
+ * Returns true when a user message is a short greeting or casual acknowledgment
+ * that should be answered directly without mounting MCP tool schemas.
+ */
+export function isSimpleConversationalMessage(text: string): boolean {
+  const normalized = text
+    .trim()
+    .replace(/^[\s"'`‘’“”.,!?~，。！？、～…]+|[\s"'`‘’“”.,!?~，。！？、～…]+$/g, "")
+    .toLowerCase();
+  if (!normalized || normalized.length > 24) return false;
+  return SIMPLE_CONVERSATIONAL_SET.has(normalized);
+}
+
 function recoverTextToolCalls(
   content: string,
   tools: readonly ChatCompletionToolDefinition[],
@@ -258,8 +321,15 @@ export class RelayDriver {
       this.proxy.issueVirtualToken({ tenantId: this.tenantId, botId: this.botId }).token;
 
     const messages: ChatCompletionMessage[] = [];
+    const systemParts: string[] = [];
     if (input.system?.trim()) {
-      messages.push({ role: "system", content: input.system.trim() });
+      systemParts.push(input.system.trim());
+    }
+    if (input.tools?.length && !systemParts.some((part) => part.includes("工具调用原则"))) {
+      systemParts.push(RELAY_TOOL_DISCIPLINE_HINT);
+    }
+    if (systemParts.length > 0) {
+      messages.push({ role: "system", content: systemParts.join("\n\n") });
     }
     if (input.transcript?.length) {
       for (const entry of input.transcript) {
@@ -527,7 +597,7 @@ export function createRelayProviderDriver(
                 throw new RelayDriverError("relay_not_configured", 503, "控制面中转代理尚未初始化");
               }
 
-              if (hasAnyIntegration(turn.integrations)) {
+              if (hasAnyIntegration(turn.integrations) && !isSimpleConversationalMessage(turn.text)) {
                 try {
                   toolSession = await mountChatTools(turn.integrations, controller.signal);
                 } catch {

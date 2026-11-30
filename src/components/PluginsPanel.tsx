@@ -2,6 +2,7 @@ import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, us
 import { ChevronDown, ChevronRight, Loader2, RefreshCw, Search, Server, TriangleAlert, X } from "lucide-react";
 import { api, type Bot, type InstanceInfo } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-select";
+import { useIsTenantUser } from "@/lib/use-is-tenant-user";
 import { cn } from "@/lib/cn";
 import { glassPopupFrameStyle } from "@/lib/glass-popup";
 import { activeLocale, intlLocale, t } from "@/lib/i18n";
@@ -137,6 +138,8 @@ export function PluginsPanel() {
   );
   const [error, setError] = useState<string | { key: LocaleKey } | null>(null);
   const [typed, setSearch] = useState("");
+  // Keep readOnly until interaction so browser password managers do not pair this search box with API key fields below.
+  const [searchReady, setSearchReady] = useState(false);
   const [tab, setTab] = useState<"marketplace" | "connected">("marketplace");
   const [showAllApps, setShowAllApps] = useState(false);
   const [hostedConnected, setHostedConnected] = useState<HostedConnections | null>(null);
@@ -147,6 +150,7 @@ export function PluginsPanel() {
   const [postizConnected, setPostizConnected] = useState<boolean | null>(null);
   const [emailConnected, setEmailConnected] = useState<boolean | null>(null);
   const [mcpServers, setMcpServers] = useState<McpServerListing[]>([]);
+  const tenantUser = useIsTenantUser();
 
   const disconnectingRef = useRef<{ slug: string; label: string; account: ConnectorAccount } | null>(null);
   const polls = useRef(new Map<string, () => void>());
@@ -543,10 +547,23 @@ export function PluginsPanel() {
           </div>
           <p className="mt-0.5 text-[13px] leading-5 text-ink-secondary">{t("apps.subtitle")}</p>
           </div>
-          <div className="flex items-center gap-2">
+          <form role="search" autoComplete="off" onSubmit={(event) => event.preventDefault()} className="flex items-center gap-2">
             <label className="flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-full bg-control/70 px-3.5 focus-within:ring-1 focus-within:ring-accent">
               <Search size={15} className="shrink-0 text-ink-secondary" />
               <input
+                type="search"
+                name="apps-catalog-filter"
+                autoComplete="off"
+                data-lpignore="true"
+                data-1p-ignore=""
+                data-bwignore="true"
+                data-form-type="other"
+                readOnly={!searchReady}
+                onFocus={(event) => { event.currentTarget.readOnly = false; setSearchReady(true); }}
+                onPointerDown={(event) => { event.currentTarget.readOnly = false; setSearchReady(true); }}
+                onKeyDown={(event) => { event.currentTarget.readOnly = false; setSearchReady(true); }}
+                onBlur={(event) => { if (!event.currentTarget.value) { event.currentTarget.readOnly = true; setSearchReady(false); } }}
+                spellCheck={false}
                 value={typed}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder={t("connectors.searchPlaceholder")}
@@ -554,7 +571,7 @@ export function PluginsPanel() {
                 className="min-w-0 flex-1 bg-transparent text-[14px] text-ink placeholder:text-ink-secondary focus:outline-none"
               />
             </label>
-          </div>
+          </form>
           <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("apps.categoriesAria")}>
             <button
               type="button"
@@ -628,7 +645,7 @@ export function PluginsPanel() {
                 className={cn(
                   "font-medium underline underline-offset-2",
                   setupNotice.tone === "info" && "text-ink",
-                  remoteClient && "hidden",
+                  (remoteClient || tenantUser) && "hidden",
                 )}
                 onClick={() => { close(); dispatch(openKeySettings("composio")); }}
               >
@@ -636,7 +653,7 @@ export function PluginsPanel() {
               </button>
             </div>
           )}
-          {configured && !remoteClient && source === "curated" && mode === "self-hosted" && filter !== "mcp" && (
+          {configured && !remoteClient && !tenantUser && source === "curated" && mode === "self-hosted" && filter !== "mcp" && (
             <div className="mb-3 text-[12px] text-ink-secondary">
               {t("connectors.featuredBefore")}{" "}
               <button

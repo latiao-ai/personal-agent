@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { applyStartupPreferences, parseArgs, runLogin, type CliOptions } from "./cli.ts";
 import { RELAY_NOT_WITH_TUNNEL, relayPairingBlock, relayProblemLines, showRelayPairing } from "./cli-pairing.ts";
 import { serviceServeArgs } from "./service-cli.ts";
-import type { PhoneRelayStatus } from "./phone-relay.ts";
+import type { PhoneRelayStatus } from "./cli-pairing.ts";
 import { removeTempDir } from "./testing/cleanup.ts";
 import { startControlPlaneStub } from "./testing/control-plane-stub.ts";
 

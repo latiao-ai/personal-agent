@@ -90,11 +90,11 @@ export function BitwardenConnection({ status, disabled, team, onChange }: {
                 onChange={(event) => setClientId(event.target.value)} disabled={busy !== null} className={SETTINGS_INPUT} />
             </SettingsField>
             <SettingsField label="client_secret">
-              <input name="bitwardenClientSecret" type="password" autoComplete="off" spellCheck={false} maxLength={256} value={clientSecret}
+              <input name="bitwardenClientSecret" type="password" autoComplete="new-password" data-lpignore="true" data-1p-ignore="" spellCheck={false} maxLength={256} value={clientSecret}
                 onChange={(event) => setClientSecret(event.target.value)} disabled={busy !== null} className={SETTINGS_INPUT} />
             </SettingsField>
             <SettingsField label={t("settings.vault.bitwarden.password")} hint={t("settings.vault.bitwarden.note")}>
-              <input name="bitwardenPassword" type="password" autoComplete="off" spellCheck={false} maxLength={1024} value={password}
+              <input name="bitwardenPassword" type="password" autoComplete="new-password" data-lpignore="true" data-1p-ignore="" spellCheck={false} maxLength={1024} value={password}
                 onChange={(event) => setPassword(event.target.value)} disabled={busy !== null} className={SETTINGS_INPUT} />
             </SettingsField>
             {error && <p role="alert" className="text-[12px] leading-4 text-danger">{error}</p>}

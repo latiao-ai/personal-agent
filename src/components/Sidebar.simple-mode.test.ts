@@ -513,52 +513,13 @@ describe("bot-first sidebar", () => {
     expect(named("View threads")).toBeDefined();
   });
 
-  it("Edit profile opens the panel without naming a section", () => {
+  it("omits Edit profile from the bot context menu", () => {
     fixture.advanced = true;
-    let tree: ReactNode;
-    // Called inside a render so its hooks run and the returned tree carries the items' handlers.
-    function Capture() {
-      tree = BotContextMenu({
-        menu: { botId: bot.id, x: 0, y: 0 }, onClose: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn(), onMoveToSection: vi.fn(), onNewFolder: vi.fn(), onNewTaskFolder: vi.fn(),
-      });
-      return tree;
-    }
-    const editProfile = () => {
-      const items: ReactElement<ElementProps>[] = [];
-      const walk = (node: ReactNode) => {
-        for (const child of Children.toArray(node)) {
-          if (!isValidElement<ElementProps>(child)) continue;
-          if (child.props.role === "menuitem") items.push(child);
-          walk(child.props.children);
-        }
-      };
-      walk(tree);
-      return items.find((item) => Children.toArray(item.props.children).includes("Edit Profile"))!;
-    };
-    const render = () => renderToStaticMarkup(createElement(Capture));
-
-    render();
-    editProfile().props.onClick!({} as MouseEvent);
-    expect(fixture.dispatch.mock.calls).toEqual([
-      [{ type: "select", id: bot.id }],
-      [{ type: "toggleSettings", open: true }],
-    ]);
-
-    fixture.dispatch.mockClear();
-    fixture.state.settingsOpen = true;
-    render();
-    editProfile().props.onClick!({} as MouseEvent);
-    expect(fixture.dispatch.mock.calls).toEqual([[{ type: "select", id: bot.id }]]);
-
-    vi.stubGlobal("window", { innerWidth: 1024, innerHeight: 768, ogb: { remoteClient: { active: true } } });
-    fixture.dispatch.mockClear();
-    fixture.state.settingsOpen = false;
-    render();
-    editProfile().props.onClick!({} as MouseEvent);
-    expect(fixture.dispatch.mock.calls).toEqual([
-      [{ type: "select", id: bot.id }],
-      [{ type: "toggleSettings", open: true }],
-    ]);
+    const html = renderToStaticMarkup(createElement(BotContextMenu, {
+      menu: { botId: bot.id, x: 0, y: 0 }, onClose: vi.fn(), onArchive: vi.fn(), onDelete: vi.fn(), onMoveToSection: vi.fn(), onNewFolder: vi.fn(), onNewTaskFolder: vi.fn(),
+    }));
+    expect(html).not.toContain("Edit Profile");
+    expect(html).not.toContain("Edit profile");
   });
 
   it.each(densities)("lists the bot with no thread tree in Simple mode, only a row for each thread that waits on the person or is going, keeping its dots, in %s density", (density) => {

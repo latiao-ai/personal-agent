@@ -58,7 +58,7 @@ describe("moving saved bots off the engine", () => {
     const store = new Store(newBotDefault);
     const bot = store.createBot({ modelSelection: { instanceId: "computer", model: "claude-fable-5" } }, { seedMessages: false });
     const other = store.createBot({ modelSelection: { instanceId: "codex", model: "codex-model" } }, { seedMessages: false });
-    store.patchBot(bot.id, { computer: "cloud", fallback: [{ instanceId: "computer", model: "sonnet" }, { instanceId: "codex", model: "codex-model" }] });
+    store.patchBot(bot.id, { computer: "cloud" });
     const second = store.createTask(bot.id, "Second", false)!;
     store.patchTask(bot.id, second.threadId, { modelSelection: { instanceId: "computer", model: "gpt-5.4" } });
     store.setResumeCursor(bot.id, "computer", "boat-prompt-run", bot.threadId);
@@ -75,7 +75,6 @@ describe("moving saved bots off the engine", () => {
     const moved = reloaded.bot(bot.id)!;
     expect(moved.modelSelection).toEqual(replacement);
     expect(moved.computer).toBe("cloud");
-    expect(moved.fallback).toEqual([{ instanceId: "codex", model: "codex-model" }]);
     expect(reloaded.taskByThread(bot.id, second.threadId)?.modelSelection).toEqual(replacement);
     expect(reloaded.taskByThread(bot.id, bot.threadId)?.resumeCursors).toEqual({ codex: "codex-session" });
     expect(reloaded.bot(other.id)?.modelSelection).toEqual({ instanceId: "codex", model: "codex-model" });

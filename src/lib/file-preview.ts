@@ -1,7 +1,6 @@
 import { useCallback, useRef, useSyncExternalStore } from "react";
 
 import { useOptionalStoreRef } from "@/state/store-ref";
-import { closeAppPreview } from "./app-preview";
 import { closeSidePanels } from "./page-open";
 import { closeRoomPanel } from "./room-panel";
 import { SIDEBAR_AND_PANEL_FIT } from "./use-media-query";
@@ -52,7 +51,6 @@ export function useFileBesideChat(): (preview: FilePreview) => boolean {
     const app = latest.current;
     if (!app || !opensBesideChat(preview.opener)) return false;
     closeSidePanels(app.dispatch);
-    closeAppPreview();
     closeRoomPanel();
     openFilePreview(preview);
     return true;
