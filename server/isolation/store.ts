@@ -456,6 +456,10 @@ export class IsolationStore {
     return typeof row?.tenant_id === "string" && row.tenant_id.trim() ? row.tenant_id.trim() : null;
   }
 
+  deleteBotProfile(botId: string): void {
+    this.db.prepare("DELETE FROM vm_bots WHERE bot_id = ?").run(botId);
+  }
+
   savePreinstalledAccount(account: PreinstalledAccount): void {
     this.db
       .prepare(

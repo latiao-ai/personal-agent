@@ -15,6 +15,7 @@ import { VaultSettings } from "../../VaultSettings";
 import { WorkspaceBackupSettings } from "../../WorkspaceBackupSettings";
 import { WorkspacesSection } from "../../WorkspacesSection";
 import { AdvancedPagePart } from "../AdvancedSection";
+import { useYou } from "../account-summary";
 import { useSettingsShell } from "../settings-shell";
 import { MoveSection } from "./PlacePages";
 
@@ -24,9 +25,11 @@ export function VaultPage() {
 
 export function SpendingPage() {
   const admin = useOwnerOrAdmin();
+  const { session } = useYou();
+  const portalCustomer = session?.kind === "session" && Boolean(session.portalTenantId);
   return (
     <div data-settings-block="summary" className="flex flex-col gap-6">
-      {admin === false ? <TenantSpendingSection /> : <UsageSection />}
+      {admin === false || portalCustomer ? <TenantSpendingSection /> : <UsageSection />}
     </div>
   );
 }

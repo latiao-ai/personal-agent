@@ -732,7 +732,7 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     const cust = options.portalCustomer(req);
     if (cust) {
       if (!isSameOrigin(req)) return deny(403, "forbidden: cross-origin request");
-      const scopes: readonly Scope[] = cust.role === "member" ? ["client"] : ["admin", "client"];
+      const scopes: readonly Scope[] = ["admin", "client"];
       const needed = requiredScope(method, path, options.features ?? {});
       if (!scopes.includes(needed)) {
         return deny(403, options.scopeRefusal?.(method, path) ?? `forbidden: this session lacks the ${needed} scope`);

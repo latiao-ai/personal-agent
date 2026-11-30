@@ -194,6 +194,8 @@ export interface SignedInSessionResponse {
   cloudGuest?: true;
   /** Whose reactions are this person's, where several people share the workspace. */
   reactor?: string;
+  /** Tenant id when signed in through the unified customer portal (`omb_portal_session`). */
+  portalTenantId?: string;
 }
 
 /** GET /api/auth/session. */

@@ -55,6 +55,8 @@ export interface BotCreateRouteDeps {
   personaliseSetupCard?(bot: BotRecord): void;
   /** The Chief of Staff of a scope changed: these bots' flags did. */
   chiefChanged?(changed: readonly BotRecord[]): void;
+  /** Called once a newly created bot has finished setup and been committed to the store. */
+  onBotCreated?(bot: BotRecord, auth: RequestAuth): void;
 }
 
 const OWN_ID = /^[\w-]{8,128}$/;
@@ -266,6 +268,7 @@ export function createBotCreateRoutes(deps: BotCreateRouteDeps): RouteHandler {
         throw error;
       }
       // Creation is complete: activation errors must not invite a duplicate retry or delete a bot whose routine may have run.
+      deps.onBotCreated?.(bot, auth);
       const warnings: string[] = [];
       if (settings.chiefOfStaff) {
         try {

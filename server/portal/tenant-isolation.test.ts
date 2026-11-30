@@ -233,6 +233,48 @@ describe("tenant bot isolation: test sees legacy bots, new users get one empty i
     expect(newVisible.thread("thread_mausbot")).toBe(false);
     expect(testVisible.bot(newBotId)).toBe(false);
 
+    // 4. Customer with tenantRole="member" still gets full workspace admin scopes within their own tenant
+    portal.engine.createPortalUserAsAdmin(admin.session, {
+      username: "memberuser",
+      password: "memberuser123",
+      role: "customer",
+      tenantRole: "member",
+      autoSwitchSession: false,
+    });
+    const memberLogin = portal.engine.loginUnified("memberuser", "memberuser123");
+    expect(memberLogin.kind).toBe("customer");
+    const memberReq = (method: string): IncomingMessage =>
+      ({
+        method,
+        headers: {
+          host: "127.0.0.1:5199",
+          cookie: `omb_portal_session=${memberLogin.token}`,
+          "user-agent": "Mozilla/5.0",
+        },
+        socket: { remoteAddress: "127.0.0.1" },
+      }) as unknown as IncomingMessage;
+    const memberGate = resolveRequestAuth(memberReq("POST"), {
+      sessions,
+      cookieName: "omb_session_test",
+      streamPath: "/api/events",
+      url: new URL("http://127.0.0.1:5199/api/workspace-backup/export"),
+      trustLocalBrowser: true,
+      portalCustomer: (r) => {
+        const raw = String(r.headers.cookie ?? "").replace("omb_portal_session=", "");
+        return portal.engine.authenticateCustomer(raw);
+      },
+    });
+    expect(memberGate.auth?.kind).toBe("session");
+    if (memberGate.auth?.kind !== "session") throw new Error("expected session auth");
+    expect(memberGate.auth.scopes).toEqual(["admin", "client"]);
+    expect(memberGate.auth.portalTenantId).toBe("tenant_memberuser");
+    const memberVisible = visibility.visibleTo(visibility.viewerFor(memberGate.auth));
+    expect(memberVisible.bot("mausbot")).toBe(false);
+
+    // 5. deleteBotProfile removes a deleted bot from vm_bots
+    isolation.engine.store.deleteBotProfile(newBotId);
+    expect(isolation.engine.store.listBotProfiles("tenant_newuser")).toEqual([]);
+
     portal.close();
     isolation.close();
     memorySkill.close();

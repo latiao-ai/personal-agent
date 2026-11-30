@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { isOwnerOrAdmin } from "./session";
+import { onForgetSharedSession } from "./session-reuse";
 import { readSharedSessionState } from "./shared-session";
 
 const RETRY_MS = 10_000;
@@ -8,6 +9,16 @@ let known: boolean | null = null;
 let looking = false;
 let retry: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<(allowed: boolean) => void>();
+
+onForgetSharedSession(() => {
+  known = null;
+  looking = false;
+  if (retry) {
+    clearTimeout(retry);
+    retry = null;
+  }
+  if (listeners.size) lookUp();
+});
 
 function lookUp(): void {
   retry = null;

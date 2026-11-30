@@ -8,6 +8,12 @@ let generation = 0;
 let kept: { state: SessionState; at: number } | null = null;
 let reading: Promise<SessionState> | null = null;
 let watching = false;
+const forgetListeners = new Set<() => void>();
+
+export function onForgetSharedSession(listener: () => void): () => void {
+  forgetListeners.add(listener);
+  return () => { forgetListeners.delete(listener); };
+}
 
 /** Whatever may have changed who is signed in or what they may do calls this: the kept answer is dropped, and a read
  * under way is neither kept nor joined by later readers. */
@@ -15,6 +21,7 @@ export function forgetSharedSession(): void {
   generation += 1;
   kept = null;
   reading = null;
+  for (const listener of forgetListeners) listener();
 }
 
 function watchDesktopAccount(): void {
